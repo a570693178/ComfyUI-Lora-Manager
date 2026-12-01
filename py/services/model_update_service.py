@@ -447,7 +447,10 @@ class ModelUpdateService:
                 self._migrate_from_legacy_snapshot(conn)
             self._schema_initialized = True
         except Exception as exc:  # pragma: no cover - defensive guard
-            logger.error("Failed to initialize update schema: %s", exc, exc_info=True)
+            logger.error(
+                "Failed to initialize update schema for %r (cwd=%s): %s",
+                self._db_path, os.getcwd(), exc, exc_info=True,
+            )
             raise
 
     def _migrate_from_legacy_snapshot(self, conn: sqlite3.Connection) -> None:

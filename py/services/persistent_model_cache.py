@@ -783,6 +783,22 @@ class PersistentModelCache:
                         """
                     )
                     self._ensure_additional_model_columns(conn)
+                    # Lookup indexes for the per-model DELETE/SELECT paths in
+                    # save_cache / update_single_model. Without these, the
+                    # (model_type, file_path) filters fall back to full table
+                    # scans — on a 125k-model library a mass cleanup turns into
+                    # an hours-long O(n^2) freeze (hash_index/autov3_index keep
+                    # file_path in the 3rd PK column, so their PK can't serve
+                    # these queries).
+                    for idx_sql in (
+                        "CREATE INDEX IF NOT EXISTS idx_models_lookup ON models(model_type, file_path)",
+                        "CREATE INDEX IF NOT EXISTS idx_hash_index_lookup ON hash_index(model_type, file_path)",
+                        "CREATE INDEX IF NOT EXISTS idx_autov3_index_lookup ON autov3_index(model_type, file_path)",
+                    ):
+                        try:
+                            conn.execute(idx_sql)
+                        except Exception:
+                            pass
                     conn.commit()
                 self._schema_initialized = True
             except Exception as exc:  # pragma: no cover - defensive guard

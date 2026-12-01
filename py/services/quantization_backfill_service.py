@@ -118,9 +118,14 @@ class QuantizationBackfillService:
             from .persistent_model_cache import get_persistent_cache
 
             persistent = getattr(scanner, "_persistent_cache", None) or get_persistent_cache()
-            paths = persistent.get_models_missing_quantization(model_type)
 
             loop = asyncio.get_running_loop()
+            # The lookup acquires the persistent-cache _db_lock, which save_cache
+            # may hold for a long time on a large library. Never wait for it on
+            # the event-loop thread — that freezes the whole aiohttp server.
+            paths = await loop.run_in_executor(
+                None, persistent.get_models_missing_quantization, model_type
+            )
             count = 0
             for path in paths:
                 # A file that no longer exists must not be marked; scanner
