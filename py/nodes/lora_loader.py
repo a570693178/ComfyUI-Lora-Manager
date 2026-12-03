@@ -24,7 +24,7 @@ from .utils import (
     apply_lora_syntax_format,
     detect_nunchaku_model_kind,
     extract_lora_name,
-    get_anima_lora_remap_enabled,
+    get_anima_lora_remap_mode,
     get_loras_list,
     nunchaku_load_lora,
     parse_lora_syntax,
@@ -104,21 +104,63 @@ def _format_loaded_loras(loaded_loras):
     return " ".join(formatted_loras)
 
 
-def _prepare_lora(lora, model, name):
-    """Run model-family compatibility adapters before ComfyUI loads the LoRA."""
+_ANIMA_SETTING_PATH = (
+    "Settings > LoRA Manager > LoRA Loader > Legacy Anima LoRA block remap"
+)
+_ANIMA_SETTING_HINTS = {
+    "warn": (
+        "To drop mismatched LoRAs automatically, set "
+        f'{_ANIMA_SETTING_PATH} to "skip".'
+    ),
+    "skip": (
+        "To load mismatched LoRAs unchanged instead, set "
+        f'{_ANIMA_SETTING_PATH} to "warn".'
+    ),
+}
+
+
+def _anima_setting_hint(mode: str) -> str:
+    """Return the log hint pointing at the remap setting for ``mode``."""
+
+    return _ANIMA_SETTING_HINTS.get(mode, "")
+
+
+def _prepare_lora(lora, model, name, mode):
+    """Run model-family compatibility adapters before ComfyUI loads the LoRA.
+
+    ``warn`` loads an incompatible LoRA unchanged (ComfyUI's own behaviour) and
+    ``skip`` leaves it out of this run; both warn loudly and keep the workflow
+    running. Returns ``None`` when the row must be skipped.
+    """
+    hint = _anima_setting_hint(mode)
     try:
-        remapped, report = prepare_lora(lora, model, name=name)
-    except LoraCompatibilityError:
-        raise
+        prepared = prepare_lora(lora, model, name=name)
+    except LoraCompatibilityError as exc:
+        if mode == "skip":
+            detail = f"Anima LoRA version mismatch; skipping this LoRA. {exc} {hint}"
+            logger.warning("%s", detail.strip())
+            return None
+        detail = (
+            "Anima LoRA version mismatch; loading it unchanged, so results may be "
+            f"unexpected. {exc} {hint}"
+        )
+        logger.warning("%s", detail.strip())
+        return lora
     except Exception:
         logger.exception(
             "LoRA compatibility preparation failed; loading %s unchanged", name
         )
         return lora
 
-    if report:
-        logger.info("%s", report)
-    return remapped
+    if prepared.report:
+        logger.info("%s", prepared.report)
+    if prepared.warning:
+        if mode == "skip":
+            detail = f"Anima LoRA skipped: {prepared.warning} {hint}"
+            logger.warning("%s", detail.strip())
+            return None
+        logger.warning("%s", f"{prepared.warning} {hint}".strip())
+    return prepared.state_dict
 
 
 def _warn_duplicate_entries(lora_entries: list[dict]) -> None:
@@ -217,7 +259,7 @@ def _apply_entries(model, clip, lora_entries, nunchaku_model_kind):
             model = nunchaku_load_qwen_loras(model, qwen_lora_configs)
         return model, clip, loaded_loras, all_trigger_words
 
-    anima_remap_enabled = get_anima_lora_remap_enabled()
+    anima_remap_mode = get_anima_lora_remap_mode()
 
     followers = []
     for index, (entry, curve) in enumerate(zip(lora_entries, curves)):
@@ -229,8 +271,12 @@ def _apply_entries(model, clip, lora_entries, nunchaku_model_kind):
             model = nunchaku_load_lora(model, entry["input_path"], entry["model_strength"])
         else:
             lora = comfy.utils.load_torch_file(entry["absolute_path"], safe_load=True)
-            if anima_remap_enabled:
-                lora = _prepare_lora(lora, model, entry["name"])
+            if anima_remap_mode != "off":
+                lora = _prepare_lora(lora, model, entry["name"], anima_remap_mode)
+                if lora is None:
+                    # The row was skipped on purpose: no patch, no trigger words
+                    # and no entry in the loaded_loras output.
+                    continue
             if follower is not None:
                 model, clip, _ = apply_curve_lora(
                     model,

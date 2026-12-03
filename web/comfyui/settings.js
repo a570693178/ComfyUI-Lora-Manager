@@ -18,15 +18,6 @@ const TRIGGER_WORD_WHEEL_SENSITIVITY_DEFAULT = 0.02;
 const AUTO_PATH_CORRECTION_SETTING_ID = "loramanager.auto_path_correction";
 const AUTO_PATH_CORRECTION_DEFAULT = true;
 
-// Temporary workaround for image metadata size limits (CivitAI and similar
-// sites reject oversized metadata). When on, the workflow submitted with a
-// prompt drops the redundant widgets_values_named copy that ComfyUI frontends
-// write since 1.49.2, so the workflow embedded in saved images is smaller.
-// Off by default: such images restore widget values by position instead of by
-// name, which can misplace values when a node's widget list changed.
-const SLIM_WORKFLOW_SETTING_ID = "loramanager.slim_saved_image_workflow";
-const SLIM_WORKFLOW_DEFAULT = false;
-
 const PROMPT_TAG_AUTOCOMPLETE_SETTING_ID = "loramanager.prompt_tag_autocomplete";
 const PROMPT_TAG_AUTOCOMPLETE_DEFAULT = true;
 
@@ -49,7 +40,10 @@ const USAGE_STATISTICS_SETTING_ID = "loramanager.usage_statistics";
 const USAGE_STATISTICS_DEFAULT = true;
 
 const ANIMA_LORA_BLOCK_REMAP_SETTING_ID = "loramanager.anima_lora_block_remap";
-const ANIMA_LORA_BLOCK_REMAP_DEFAULT = true;
+const ANIMA_LORA_BLOCK_REMAP_DEFAULT = "warn";
+const ANIMA_LORA_BLOCK_REMAP_OPTION_SKIP = "skip";
+const ANIMA_LORA_BLOCK_REMAP_OPTION_WARN = "warn";
+const ANIMA_LORA_BLOCK_REMAP_OPTION_OFF = "off";
 
 const NEW_TAB_TEMPLATE_ID = "loramanager.new_tab_template";
 const NEW_TAB_TEMPLATE_DEFAULT = "Default";
@@ -182,32 +176,6 @@ const getAutoPathCorrectionPreference = (() => {
     };
 })();
 
-const getSlimWorkflowPreference = (() => {
-    let settingsUnavailableLogged = false;
-
-    return () => {
-        const settingManager = app?.extensionManager?.setting;
-        if (!settingManager || typeof settingManager.get !== "function") {
-            if (!settingsUnavailableLogged) {
-                console.warn("LoRA Manager: settings API unavailable, keeping slim workflow disabled.");
-                settingsUnavailableLogged = true;
-            }
-            return SLIM_WORKFLOW_DEFAULT;
-        }
-
-        try {
-            const value = settingManager.get(SLIM_WORKFLOW_SETTING_ID);
-            return value ?? SLIM_WORKFLOW_DEFAULT;
-        } catch (error) {
-            if (!settingsUnavailableLogged) {
-                console.warn("LoRA Manager: unable to read slim workflow setting, keeping it disabled.", error);
-                settingsUnavailableLogged = true;
-            }
-            return SLIM_WORKFLOW_DEFAULT;
-        }
-    };
-})();
-
 const getPromptTagAutocompletePreference = (() => {
     let settingsUnavailableLogged = false;
 
@@ -254,12 +222,41 @@ const setLoraManagerSettingValue = async (settingId, value) => {
     return false;
 };
 
-// The Anima remap toggle lives in ComfyUI's settings (it controls a node's
+// The Anima remap mode lives in ComfyUI's settings (it controls a node's
 // behavior), but the value the Python loader reads is stored in LoRA Manager's
 // settings API. Keep the two in sync: pull the backend value on startup, push
 // user changes back to the backend, and ignore the change event fired by the
 // initial sync.
 let animaLoraBlockRemapSynced = false;
+
+const ANIMA_LORA_BLOCK_REMAP_OPTIONS = [
+    ANIMA_LORA_BLOCK_REMAP_OPTION_WARN,
+    ANIMA_LORA_BLOCK_REMAP_OPTION_SKIP,
+    ANIMA_LORA_BLOCK_REMAP_OPTION_OFF,
+];
+
+// The setting used to be a boolean ("remap on/off"). `true` was the old
+// default, so it maps to the current default mode; `false` remains "off".
+const normalizeAnimaLoraBlockRemapValue = (value) => {
+    if (typeof value === "boolean") {
+        return value
+            ? ANIMA_LORA_BLOCK_REMAP_DEFAULT
+            : ANIMA_LORA_BLOCK_REMAP_OPTION_OFF;
+    }
+    if (typeof value === "string") {
+        const token = value.split("(")[0].trim().toLowerCase();
+        if (ANIMA_LORA_BLOCK_REMAP_OPTIONS.includes(token)) {
+            return token;
+        }
+        if (["true", "1", "on", "yes", "enabled"].includes(token)) {
+            return ANIMA_LORA_BLOCK_REMAP_DEFAULT;
+        }
+        if (["false", "0", "no", "disabled", "none"].includes(token)) {
+            return ANIMA_LORA_BLOCK_REMAP_OPTION_OFF;
+        }
+    }
+    return ANIMA_LORA_BLOCK_REMAP_DEFAULT;
+};
 
 const persistAnimaLoraBlockRemap = async (value) => {
     try {
@@ -285,7 +282,9 @@ const syncAnimaLoraBlockRemapFromBackend = async () => {
             throw new Error(`HTTP ${response.status}`);
         }
         const data = await response.json();
-        const value = data?.settings?.anima_lora_block_remap !== false;
+        const value = normalizeAnimaLoraBlockRemapValue(
+            data?.settings?.anima_lora_block_remap
+        );
         await setLoraManagerSettingValue(ANIMA_LORA_BLOCK_REMAP_SETTING_ID, value);
     } catch (error) {
         console.warn("LoRA Manager: failed to sync Anima LoRA block remap setting", error);
@@ -601,14 +600,6 @@ app.registerExtension({
             category: ["LoRA Manager", "Automation", "Auto path correction"],
         },
         {
-            id: SLIM_WORKFLOW_SETTING_ID,
-            name: "Slim workflow in saved images",
-            type: "boolean",
-            defaultValue: SLIM_WORKFLOW_DEFAULT,
-            tooltip: "Temporary workaround for sites that reject oversized image metadata (CivitAI, for example). When enabled, the workflow embedded in images saved from a queued run drops the redundant widgets_values_named copy that ComfyUI frontends write since 1.49.2, which roughly halves the widget text. Every image saved by that run is affected. Such images restore widget values by position instead of by name, so opening one after a node or frontend update changed a node's widget list can put values in the wrong widgets. Exported and manually saved workflow files are unchanged.",
-            category: ["LoRA Manager", "Save Image", "Slim workflow"],
-        },
-        {
             id: PROMPT_TAG_AUTOCOMPLETE_SETTING_ID,
             name: "Enable Tag Autocomplete in Prompt Nodes",
             type: "boolean",
@@ -672,9 +663,10 @@ app.registerExtension({
         {
             id: ANIMA_LORA_BLOCK_REMAP_SETTING_ID,
             name: "Legacy Anima LoRA block remap",
-            type: "boolean",
+            type: "combo",
+            options: ANIMA_LORA_BLOCK_REMAP_OPTIONS,
             defaultValue: ANIMA_LORA_BLOCK_REMAP_DEFAULT,
-            tooltip: "Automatically remap LoRA block indices when an older Anima LoRA is loaded on Anima 2.9B (40 blocks) or 3.8B (52 blocks). Turn off to load the file unchanged.",
+            tooltip: "How to handle an Anima LoRA trained for a different model version. 'warn' (default) remaps it when possible and otherwise loads it unchanged with a warning; 'skip' remaps it when possible and leaves it out of the run (with a warning) when it cannot match; 'off' loads every LoRA unchanged, like ComfyUI does.",
             category: ["LoRA Manager", "LoRA Loader", "Anima Block Remap"],
             onChange: async (value) => {
                 if (!animaLoraBlockRemapSynced) {
@@ -856,7 +848,6 @@ export {
     LORA_ACTIVE_FILTERS_AUTOCOMPLETE_SETTING_ID,
     getWheelSensitivity,
     getAutoPathCorrectionPreference,
-    getSlimWorkflowPreference,
     getAutocompleteAppendCommaPreference,
     getAutocompleteAutoFormatPreference,
     getAutocompleteAcceptKeyPreference,

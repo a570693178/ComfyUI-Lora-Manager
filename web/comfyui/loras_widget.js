@@ -289,6 +289,78 @@ export function addLorasWidget(node, name, opts, callback) {
       }
     };
 
+    // Strength stepping shared by the arrow keys and the stepper buttons. The
+    // write goes through the widget immediately (the value is never left
+    // uncommitted) but with the DOM re-render suppressed, the same way a drag
+    // does it: the field keeps focus and the row is not rebuilt under the
+    // pointer.
+    const writeStrengthValue = (loraName, field, value) => {
+      const lorasData = parseLoraValue(widget.value);
+      const index = lorasData.findIndex((lora) => lora.name === loraName);
+      if (index < 0) {
+        return;
+      }
+      lorasData[index][field] = value;
+      if (field === "strength") {
+        syncClipStrengthIfCollapsed(lorasData[index]);
+      }
+      const wasDragActive = widget.__dragActive;
+      widget.__dragActive = true;
+      try {
+        updateWidgetValue(formatLoraValue(lorasData));
+      } finally {
+        widget.__dragActive = wasDragActive;
+      }
+      // No render follows this write, so nothing else refreshes the cache the
+      // selection payload is built from.
+      currentLorasData = parseLoraValue(widget.value);
+    };
+
+    const stepStrengthValue = (inputEl, loraName, field, delta) => {
+      const parsed = parseFloat(inputEl.value);
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      const next = (parsed + delta).toFixed(2);
+      inputEl.value = next;
+      applyStrengthRangeCue(inputEl, next, getLoraStrengthRange(loraName));
+      writeStrengthValue(loraName, field, next);
+    };
+
+    // The stepper buttons and the arrow keys share one step path. Resolve the
+    // field by name so a button can step without holding a reference to an
+    // input that is created after it.
+    const stepStrengthField = (loraName, field, delta) => {
+      const inputSelector = field === "strength"
+        ? ".lm-lora-model-strength-input"
+        : ".lm-lora-clip-strength-input";
+      const inputEl = container.querySelector(
+        `.lm-lora-entry[data-lora-name="${escapeLoraName(loraName)}"] ${inputSelector}`
+      );
+      if (!inputEl) {
+        return;
+      }
+      stepStrengthValue(inputEl, loraName, field, delta);
+    };
+
+    // ArrowUp/ArrowDown step the strength while the field has focus. A wheel
+    // gesture is deliberately not handled: the list's own wheel hook runs in
+    // the capture phase and consumes the event while the list can scroll, and
+    // stepping a value under a pan/zoom gesture is too easy to trigger by
+    // accident.
+    const attachStrengthKeyStepping = (inputEl, loraName, field) => {
+      inputEl.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        // While the field is being edited the arrows belong to it: keep the
+        // row-level keyboard navigation from also moving the selection.
+        event.stopPropagation();
+        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        const delta = (event.key === "ArrowUp" ? 1 : -1) * getStrengthStepPreference();
+        stepStrengthValue(inputEl, loraName, field, delta);
+      });
+    };
+
     const createFocusEntry = (loraName, type) => {
       const entry = { name: loraName, type };
       focusSequence.push(entry);
@@ -448,9 +520,10 @@ export function addLorasWidget(node, name, opts, callback) {
         loraEl.setAttribute("data-missing", "true");
       }
 
-      // Add click handler for selection
+      // Add click handler for selection.
+      // Controls and value surfaces do not select the row: selecting is what
+      // clicking the row body (name, empty space) means.
       loraEl.addEventListener('click', (e) => {
-        // Skip if clicking on interactive elements
         if (e.target.closest('.lm-lora-toggle') ||
             e.target.closest('input') ||
             e.target.closest('.lm-lora-arrow') ||
@@ -458,7 +531,8 @@ export function addLorasWidget(node, name, opts, callback) {
             e.target.closest('.lm-lora-lock-button') ||
             e.target.closest('.lm-lora-expand-button') ||
             e.target.closest('.lm-lora-info-button') ||
-            e.target.closest('.lm-lora-curve-button')) {
+            e.target.closest('.lm-lora-curve-button') ||
+            e.target.closest('.lm-lora-strength-stack')) {
           return;
         }
 
@@ -553,7 +627,18 @@ export function addLorasWidget(node, name, opts, callback) {
         nameEl.title = "LoRA not found in local library";
       }
 
-      // Move preview tooltip events to nameEl instead of loraEl
+      // The preview trigger is the name column across the row's full height,
+      // not the name line: its line box is only ~15px in a 36px row, so the
+      // row's padding above and below the file name was dead space. The
+      // wrapper is that column (styled in lm_styles.css); the name stays
+      // inside it, so the label, its ellipsis and its dataset are unchanged.
+      const nameArea = document.createElement("div");
+      nameArea.className = "lm-lora-name-area";
+      nameArea.appendChild(nameEl);
+
+      // Preview tooltip events live on the name column instead of the row:
+      // the controls and the strength stepper keep their own pointer
+      // behaviour, and the column's right edge anchors the tooltip.
       let previewTimer = null; // Timer for delayed preview
 
       const clearPreviewTimer = () => {
@@ -563,7 +648,7 @@ export function addLorasWidget(node, name, opts, callback) {
         }
       };
 
-      nameEl.addEventListener('mouseenter', (e) => {
+      nameArea.addEventListener('mouseenter', (e) => {
         e.stopPropagation();
         // Missing LoRAs have no preview data — skip the placeholder tooltip.
         if (missing || shouldSuppressPreview()) {
@@ -574,12 +659,12 @@ export function addLorasWidget(node, name, opts, callback) {
           if (shouldSuppressPreview()) {
             return;
           }
-          const rect = nameEl.getBoundingClientRect();
+          const rect = nameArea.getBoundingClientRect();
           await previewTooltip.show(name, rect.right, rect.top);
         }, 400); // 400ms delay
       });
 
-      nameEl.addEventListener('mouseleave', (e) => {
+      nameArea.addEventListener('mouseleave', (e) => {
         e.stopPropagation();
         clearPreviewTimer(); // Cancel if not triggered
         previewTooltip.hide();
@@ -610,18 +695,10 @@ export function addLorasWidget(node, name, opts, callback) {
 
       // Left arrow
       const leftArrow = createArrowButton("left", () => {
-        // Decrease strength
-        const lorasData = parseLoraValue(widget.value);
-        const loraIndex = lorasData.findIndex(l => l.name === name);
-        
-        if (loraIndex >= 0) {
-          lorasData[loraIndex].strength = (parseFloat(lorasData[loraIndex].strength) - getStrengthStepPreference()).toFixed(2);
-          // Sync clipStrength if collapsed
-          syncClipStrengthIfCollapsed(lorasData[loraIndex]);
-          
-          const newValue = formatLoraValue(lorasData);
-          updateWidgetValue(newValue);
-        }
+        stepStrengthField(name, "strength", -getStrengthStepPreference());
+      }, {
+        title: "Decrease model strength",
+        ariaLabel: `Decrease model strength: ${displayName}`,
       });
 
       // Strength display
@@ -631,16 +708,18 @@ export function addLorasWidget(node, name, opts, callback) {
       strengthEl.setAttribute("aria-label", `Model strength: ${displayName}`);
       strengthEl.value = typeof strength === 'number' ? strength.toFixed(2) : Number(strength).toFixed(2);
       applyStrengthRangeCue(strengthEl, strength, getLoraStrengthRange(name));
+      attachStrengthKeyStepping(strengthEl, name, "strength");
       strengthEl.addEventListener('pointerdown', () => {
         pendingFocusTarget = { name, type: "strength" };
       });
 
-        // Handle focus
+        // Handle focus. Focusing the field only means "edit this value": it
+        // does not select the row, so the selection stays on whatever the user
+        // picked and the prompt-text highlight is not moved by a click here.
         strengthEl.addEventListener('focus', () => {
           pendingFocusTarget = null;
           // Auto-select all content
           strengthEl.select();
-          selectLora(name);
         });
 
       // Handle input changes
@@ -684,18 +763,10 @@ export function addLorasWidget(node, name, opts, callback) {
 
       // Right arrow
       const rightArrow = createArrowButton("right", () => {
-        // Increase strength
-        const lorasData = parseLoraValue(widget.value);
-        const loraIndex = lorasData.findIndex(l => l.name === name);
-        
-        if (loraIndex >= 0) {
-          lorasData[loraIndex].strength = (parseFloat(lorasData[loraIndex].strength) + getStrengthStepPreference()).toFixed(2);
-          // Sync clipStrength if collapsed
-          syncClipStrengthIfCollapsed(lorasData[loraIndex]);
-          
-          const newValue = formatLoraValue(lorasData);
-          updateWidgetValue(newValue);
-        }
+        stepStrengthField(name, "strength", getStrengthStepPreference());
+      }, {
+        title: "Increase model strength",
+        ariaLabel: `Increase model strength: ${displayName}`,
       });
 
       strengthControl.appendChild(leftArrow);
@@ -713,7 +784,6 @@ export function addLorasWidget(node, name, opts, callback) {
       const openCurve = (event) => {
         event.preventDefault();
         event.stopPropagation();
-        selectLora(name);
         previewTooltip.hide();
         openLoraInfoCard({
           node,
@@ -727,7 +797,9 @@ export function addLorasWidget(node, name, opts, callback) {
       infoButton.type = "button";
       infoButton.className = "lm-lora-info-button";
       infoButton.classList.toggle("lm-lora-info-button--lbw", hasActiveLbw(loraData.lbw));
-      infoButton.textContent = "i";
+      // Drawn rather than typed: a text glyph depends on the platform's serif
+      // face, and the rest of the row's marks are SVG.
+      infoButton.innerHTML = `<svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><circle cx="5" cy="1.7" r="1.3"/><rect x="3.8" y="4" width="2.4" height="4.7" rx="1.2"/></svg>`;
       const infoCues = [
         hasActiveLbw(loraData.lbw) ? "block weights enabled" : "",
         supportsCurve && followsCurve ? "strength curve enabled" : "",
@@ -737,7 +809,6 @@ export function addLorasWidget(node, name, opts, callback) {
       infoButton.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        selectLora(name);
         previewTooltip.hide();
         openLoraInfoCard({ node, widget, loraName: name, anchorElement: infoButton });
       });
@@ -748,7 +819,9 @@ export function addLorasWidget(node, name, opts, callback) {
         curveButton.type = "button";
         curveButton.className = "lm-lora-curve-button";
         curveButton.classList.toggle("is-active", curveActive);
-        curveButton.textContent = "∿";
+        // Sine wave drawn as a path: U+223F is missing from many UI faces and
+        // falls back to a different shape (or a box) per platform.
+        curveButton.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12c2.4-7 6.6-7 9 0s6.6 7 9 0"/></svg>`;
         curveButton.title = curveActive ? "Edit strength curve (enabled)" : "Edit strength curve";
         curveButton.setAttribute("aria-label", `Edit strength curve: ${displayName}`);
         curveButton.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -758,7 +831,7 @@ export function addLorasWidget(node, name, opts, callback) {
       leftSection.appendChild(dragHandleOrLockButton); // Add drag handle or lock button first
       leftSection.appendChild(toggle);
       leftSection.appendChild(expandButton); // Add expand button
-      leftSection.appendChild(nameEl);
+      leftSection.appendChild(nameArea);
       if (curveButton) leftSection.appendChild(curveButton);
       leftSection.appendChild(infoButton);
 
@@ -774,9 +847,12 @@ export function addLorasWidget(node, name, opts, callback) {
         modelStrengthRow.appendChild(modelLabel);
       }
       if (curveActive) {
+        // The curve owns the strength, so the stepper is switched off rather
+        // than hidden: a disabled control keeps its place and says "unavailable"
+        // to assistive tech, where a hidden one just leaves a gap.
         for (const arrow of [leftArrow, rightArrow]) {
-          arrow.style.visibility = "hidden";
-          arrow.style.pointerEvents = "none";
+          arrow.disabled = true;
+          arrow.title = "Model strength follows the curve";
         }
         strengthEl.hidden = true;
         const curveStatus = document.createElement("span");
@@ -810,16 +886,10 @@ export function addLorasWidget(node, name, opts, callback) {
 
         // Left arrow for clip
         const clipLeftArrow = createArrowButton("left", () => {
-          // Decrease clip strength
-          const lorasData = parseLoraValue(widget.value);
-          const loraIndex = lorasData.findIndex(l => l.name === name);
-          
-          if (loraIndex >= 0) {
-            lorasData[loraIndex].clipStrength = (parseFloat(lorasData[loraIndex].clipStrength) - getStrengthStepPreference()).toFixed(2);
-            
-            const newValue = formatLoraValue(lorasData);
-            updateWidgetValue(newValue);
-          }
+          stepStrengthField(name, "clipStrength", -getStrengthStepPreference());
+        }, {
+          title: "Decrease CLIP strength",
+          ariaLabel: `Decrease CLIP strength: ${displayName}`,
         });
 
         // Clip strength display
@@ -829,16 +899,17 @@ export function addLorasWidget(node, name, opts, callback) {
         clipStrengthEl.setAttribute("aria-label", `CLIP strength: ${displayName}`);
         clipStrengthEl.value = typeof clipStrength === 'number' ? clipStrength.toFixed(2) : Number(clipStrength).toFixed(2);
         applyStrengthRangeCue(clipStrengthEl, clipStrength, getLoraStrengthRange(name));
+        attachStrengthKeyStepping(clipStrengthEl, name, "clipStrength");
         clipStrengthEl.addEventListener('pointerdown', () => {
           pendingFocusTarget = { name, type: "clip" };
         });
 
-        // Handle focus
+        // Handle focus. Same rule as the model field: editing a value does not
+        // select the row.
         clipStrengthEl.addEventListener('focus', () => {
           pendingFocusTarget = null;
           // Auto-select all content
           clipStrengthEl.select();
-          selectLora(name);
         });
 
         // Handle input changes
@@ -882,16 +953,10 @@ export function addLorasWidget(node, name, opts, callback) {
 
         // Right arrow for clip
         const clipRightArrow = createArrowButton("right", () => {
-          // Increase clip strength
-          const lorasData = parseLoraValue(widget.value);
-          const loraIndex = lorasData.findIndex(l => l.name === name);
-          
-          if (loraIndex >= 0) {
-            lorasData[loraIndex].clipStrength = (parseFloat(lorasData[loraIndex].clipStrength) + getStrengthStepPreference()).toFixed(2);
-            
-            const newValue = formatLoraValue(lorasData);
-            updateWidgetValue(newValue);
-          }
+          stepStrengthField(name, "clipStrength", getStrengthStepPreference());
+        }, {
+          title: "Increase CLIP strength",
+          ariaLabel: `Increase CLIP strength: ${displayName}`,
         });
 
         clipStrengthControl.appendChild(clipLeftArrow);
@@ -971,7 +1036,6 @@ export function addLorasWidget(node, name, opts, callback) {
             if (typeof targetInput.select === "function") {
               targetInput.select();
             }
-            selectLora(focusTarget.name, { silent: true });
           });
         }
       }
