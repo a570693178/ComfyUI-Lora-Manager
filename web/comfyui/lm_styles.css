@@ -276,8 +276,8 @@
 }
 
 .lm-lora-add-button,
-.lm-lora-strength-drag-handle,
-.lm-lora-sweep-button {
+.lm-lora-widget-menu-button,
+.lm-lora-strength-drag-handle {
   width: 24px;
   height: 24px;
   display: flex;
@@ -295,16 +295,17 @@
 }
 
 .lm-lora-add-button:hover,
-.lm-lora-strength-drag-handle:hover,
-.lm-lora-sweep-button:hover:not(:disabled) {
+.lm-lora-widget-menu-button:hover,
+.lm-lora-widget-menu-button[aria-expanded="true"],
+.lm-lora-strength-drag-handle:hover {
   color: var(--lm-fg);
   background: var(--lm-accent-soft);
   border-color: var(--lm-accent-border);
 }
 
 .lm-lora-add-button:focus-visible,
-.lm-lora-strength-drag-handle:focus-visible,
-.lm-lora-sweep-button:focus-visible {
+.lm-lora-widget-menu-button:focus-visible,
+.lm-lora-strength-drag-handle:focus-visible {
   outline: 2px solid var(--lm-accent-border);
   outline-offset: 1px;
 }
@@ -312,13 +313,6 @@
 .lm-lora-strength-drag-handle {
   cursor: ew-resize;
   touch-action: none;
-}
-
-/* Nothing switched off to remove: the button stays in place so the header
-   keeps its geometry, dimmed and untargetable. */
-.lm-lora-sweep-button:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .lm-lora-entry {
@@ -337,6 +331,50 @@
   background-color: var(--lm-surface-raised);
   touch-action: none;
   cursor: pointer !important;
+}
+
+.lm-lora-thumbnail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  /* The entry's height comes from the 22px strength field, not from this box:
+     the 28px thumbnail is pulled back into the line with -3px block margins,
+     so switching thumbnails on leaves every row at its usual 36px. The box
+     still bleeds 3px into the entry's 6px padding (4px to the row's edge) and
+     keeps its 28px hit area. */
+  margin-top: -3px;
+  margin-bottom: -3px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--lm-surface);
+  color: var(--lm-fg-muted);
+}
+
+.lm-lora-thumbnail-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lm-lora-thumbnail-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.45;
+}
+
+.lm-lora-entry[data-active="false"] .lm-lora-thumbnail {
+  opacity: 0.55;
+}
+
+.lm-lora-entry[data-missing="true"] .lm-lora-thumbnail {
+  color: var(--lm-danger-text);
 }
 
 .lm-lora-entry[data-active="false"] {
@@ -885,6 +923,65 @@ body.lm-lora-reordering * {
   margin: 6px 0;
 }
 
+/* Widget overflow menu: same popover chrome as the row menu, sized for the
+   action list plus the row-control switches. Mounted on <body> (fixed) so the
+   widget's own scroll container cannot clip it. */
+.lm-lora-widget-menu {
+  position: fixed;
+  min-width: 224px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px 0;
+  background: var(--lm-surface);
+  border: 1px solid var(--lm-accent-soft);
+  border-radius: 8px;
+  box-shadow: var(--lm-shadow-lg);
+  backdrop-filter: blur(6px);
+  z-index: 10000;
+}
+
+.lm-lora-widget-menu .lm-lora-menu-title {
+  padding: 2px 20px 6px;
+  color: var(--lm-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lm-lora-widget-menu .lm-lora-menu-group {
+  padding: 8px 20px 2px;
+  color: var(--lm-fg-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Check items reserve the icon column, so the labels of checked and unchecked
+   rows line up and the list does not jitter as values are flipped. */
+.lm-lora-widget-menu .lm-lora-menu-toggle .lm-lora-menu-item-icon {
+  opacity: 0;
+}
+
+.lm-lora-widget-menu .lm-lora-menu-toggle.is-checked .lm-lora-menu-item-icon {
+  opacity: 1;
+  color: var(--lm-accent-text);
+}
+
+.lm-lora-widget-menu .lm-lora-menu-item.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lm-lora-widget-menu .lm-lora-menu-item.is-disabled:hover {
+  background: transparent;
+}
+
+.lm-lora-widget-menu hr {
+  border: none;
+  border-top: 1px solid var(--lm-border-soft);
+  margin: 6px 0;
+}
+
 .lm-trigger-count-badge {
   font-variant-numeric: tabular-nums;
   background-color: color-mix(in srgb, var(--lm-fg) 14%, transparent);
@@ -1321,7 +1418,10 @@ body.lm-lora-reordering * {
   padding: 8px 10px 8px 14px;
   cursor: grab;
   user-select: none;
-  background: var(--lm-surface-raised);
+  /* --lm-panel-header-* are set by panels that tint themselves from their node
+     (the LoRA info card); everything else keeps the palette surfaces. */
+  color: var(--lm-panel-header-fg, inherit);
+  background: var(--lm-panel-header-bg, var(--lm-surface-raised));
   border-bottom: 1px solid var(--lm-border-soft);
   touch-action: none;
 }
@@ -1342,7 +1442,7 @@ body.lm-lora-reordering * {
 .lm-floating-panel__context {
   min-width: 0;
   overflow: hidden;
-  color: var(--lm-fg-muted);
+  color: var(--lm-panel-header-fg-muted, var(--lm-fg-muted));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1351,7 +1451,7 @@ body.lm-lora-reordering * {
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--lm-fg-muted);
+  color: var(--lm-panel-header-fg-muted, var(--lm-fg-muted));
   background: transparent;
   border: 0;
   border-radius: 5px;
@@ -1360,7 +1460,7 @@ body.lm-lora-reordering * {
 }
 
 .lm-floating-panel__close:hover {
-  color: var(--lm-fg);
+  color: var(--lm-panel-header-fg, var(--lm-fg));
   background: var(--lm-surface-hover);
 }
 
@@ -2034,12 +2134,6 @@ body.lm-lora-reordering * {
   -webkit-appearance: none;
 }
 
-.lm-info-card__lbw {
-  color: var(--lm-fg-muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
 .lm-info-card__help {
   margin: 0 0 12px;
   color: var(--lm-fg-muted);
@@ -2075,6 +2169,8 @@ body.lm-lora-reordering * {
   cursor: pointer;
 }
 
+/* Weight rows reuse the strength row markup, so they inherit the card's body
+   type (12px/1.45, --lm-fg); only the label steps down to the muted colour. */
 .lm-info-card__lbw-weight {
   display: flex;
   align-items: center;
@@ -3157,11 +3253,15 @@ body.lm-lora-reordering * {
   line-height: 1.5;
 }
 
+/* The enable switch is 20px tall and the heading is centered against it. Keep
+   that height when the switch is absent (loading, error, unsupported layout)
+   so the first line of a section never jumps when the switch appears. */
 .lm-info-card__section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 20px;
   margin-bottom: 8px;
 }
 
@@ -3272,6 +3372,28 @@ body.lm-lora-reordering * {
 .lm-lora-curve-button:hover {
   color: var(--lm-accent-text);
   border-color: var(--lm-accent-border);
+}
+
+/* Opt-in row removal shortcut; reads as a close affordance, not a disk delete. */
+.lm-lora-remove-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lm-fg-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.lm-lora-remove-button:hover {
+  color: var(--lm-danger-text);
+  background: var(--lm-danger-soft);
+  border-color: var(--lm-danger-border);
 }
 
 .lm-lora-curve-status {

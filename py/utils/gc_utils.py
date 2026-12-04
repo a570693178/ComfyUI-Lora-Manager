@@ -1,30 +1,18 @@
-"""Helpers for keeping ComfyUI's periodic full GC cheap.
+"""GC helpers for LoRA Manager's standalone server.
 
-ComfyUI runs a full ``gc.collect()`` after every prompt, and the cost of that
-collection scales with the number of GC-tracked objects in the process. LoRA
-Manager keeps large long-lived caches in memory (one dict per model plus hash
-indexes, recipe caches, the i18n trees), so on big libraries every post-prompt
-collection walks hundreds of thousands of objects while holding the GIL,
-freezing the whole server for seconds (issue #1147).
+ComfyUI runs a full ``gc.collect()`` after every prompt, and large LoRA Manager
+caches make that collection expensive (issue #1147). ``gc.freeze()`` cannot be
+scoped to those caches, though: it moves every tracked object in the process
+into the permanent generation, including ComfyUI execution graphs and objects
+owned by other custom nodes. Frozen model cycles can no longer be reclaimed
+when ComfyUI clears its caches (issue #1242), and frozen module cycles can
+interfere with native-extension shutdown (issue #1236).
 
-Freezing those objects once they are hydrated moves them into the permanent
-generation, which the collector no longer scans. Incremental cache writes
-(downloads, reconciles, metadata syncs) keep adding tracked objects after the
-startup freeze, so they schedule a debounced re-freeze once the write burst
-settles (issue #1161).
-
-A freeze is only safe while the collector has nothing else left to reclaim.
-ComfyUI's loaded models and a running prompt are built from reference cycles
-(torch modules, ``ModelPatcher``, hooks), and a frozen cycle is never collected
-again: once the node cache releases it, the weights and their CUDA buffers stay
-mapped, which the next run reports as ``VRAM reservation failed`` (issue
-#1242). Module namespaces participate in cycles too (a function's
-``__globals__`` points back at the module dict), so freezing them makes
-reference-counted native extensions such as nanobind report leaks at
-interpreter shutdown that the final collection would otherwise have reclaimed
-(issue #1236). Freezes are therefore gated on an idle prompt queue and on no
-loaded models, and the permanent generation is released at exit so Python's
-finalization can still break the remaining cycles.
+Freeze and re-freeze are therefore restricted to standalone mode, where LoRA
+Manager owns the server and no ComfyUI execution graph exists. ComfyUI plugin
+mode keeps cache memory compact instead of changing the host's GC behavior.
+The permanent generation is released at exit so Python's finalization can
+still break remaining cycles.
 """
 
 from __future__ import annotations
@@ -36,7 +24,8 @@ import importlib
 import logging
 import os
 import time
-from typing import Optional
+import weakref
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -84,24 +73,80 @@ def _models_loaded() -> bool:
         return True
 
 
+_execution_cache: Optional[weakref.ref] = None
+
+
+def note_execution_cache(caches: Any) -> None:
+    """Remember the CacheSet of the prompt currently running.
+
+    ComfyUI keeps every node output there, model loaders included, and a
+    cached ``MODEL`` keeps its ``ModelPatcher`` and its VBAR reservations alive
+    even after the weights are unloaded from VRAM. Freezing such a patcher
+    makes it permanently uncollectable, so the node cache has to stay empty for
+    a freeze to be safe (issue #1242).
+    """
+    global _execution_cache
+    try:
+        _execution_cache = weakref.ref(caches)
+    except TypeError:
+        # Not weak-referenceable: forget any stale handle rather than guessing.
+        _execution_cache = None
+
+
+def _execution_cache_populated() -> bool:
+    """Return True when ComfyUI's node caches still hold anything.
+
+    Both caches matter: ``outputs`` holds node return values (a cached
+    ``MODEL`` keeps its patcher and VBAR reservations alive) and ``objects``
+    holds the node instances, which often keep their own model references.
+    Deliberately conservative, and the entries themselves cannot be inspected
+    synchronously, so the freeze waits until the caches are cleared
+    (``PromptExecutor.reset``) or replaced.
+    """
+    cache_ref = _execution_cache
+    caches = cache_ref() if cache_ref is not None else None
+    if caches is None:
+        return False
+    for attribute in ("outputs", "objects"):
+        cache = getattr(caches, attribute, None)
+        all_node_ids = getattr(cache, "all_node_ids", None)
+        if not callable(all_node_ids):
+            continue
+        try:
+            if all_node_ids():
+                return True
+        except Exception:
+            return True
+    return False
+
+
 def _can_freeze_safely() -> bool:
     """Whether freezing now would leave the collector nothing left to reclaim."""
-    return _comfyui_queue_is_idle() and not _models_loaded()
+    return (
+        _comfyui_queue_is_idle()
+        and not _models_loaded()
+        and not _execution_cache_populated()
+    )
 
 
 def freeze_long_lived_objects(reason: str) -> bool:
-    """Move all currently tracked objects into the permanent generation.
+    """Move standalone-mode long-lived objects into the permanent generation.
 
-    Returns ``False``, without touching the heap, when a prompt is running or a
-    model is still resident: freezing either object graph makes it permanently
-    uncollectable (see the module docstring). Runs a full collection first so
-    only reachable objects are frozen. Best-effort: failures are logged, never
-    raised.
+    ComfyUI plugin mode always returns ``False`` without inspecting or changing
+    the process heap. Standalone mode runs a full collection first and skips
+    the freeze if the local server is not idle. Best-effort: failures are
+    logged, never raised.
     """
+    if os.environ.get("LORA_MANAGER_STANDALONE", "0") != "1":
+        logger.debug(
+            "LoRA Manager: disabled GC freeze after %s in ComfyUI plugin mode",
+            reason,
+        )
+        return False
     if not _can_freeze_safely():
         logger.debug(
-            "LoRA Manager: skipped GC freeze after %s; prompt queue busy or "
-            "models still loaded",
+            "LoRA Manager: skipped GC freeze after %s; prompt queue busy, "
+            "models still loaded, or node cache not cleared",
             reason,
         )
         return False
@@ -115,8 +160,8 @@ def freeze_long_lived_objects(reason: str) -> bool:
         # have started (or a model loaded) while it ran.
         if not _can_freeze_safely():
             logger.debug(
-                "LoRA Manager: skipped GC freeze after %s; prompt queue busy "
-                "or models still loaded",
+                "LoRA Manager: skipped GC freeze after %s; prompt queue busy, "
+                "models still loaded, or node cache not cleared",
                 reason,
             )
             return False
@@ -151,6 +196,8 @@ def _unfreeze_at_exit() -> None:
     so the module teardown that follows drops the references and Python's
     final collection reclaims what is left.
     """
+    if os.environ.get("LORA_MANAGER_STANDALONE", "0") != "1":
+        return
     try:
         if gc.get_freeze_count():
             gc.unfreeze()
@@ -194,18 +241,14 @@ def schedule_refreeze(
     delay: float = _REFREEZE_DELAY_SECONDS,
     _retries_left: int = _REFREEZE_MAX_RETRIES,
 ) -> None:
-    """Schedule a debounced, idle-guarded re-freeze for after a cache change.
+    """Schedule a debounced standalone-mode re-freeze after a cache change.
 
-    Cache rebuilds and incremental writes (downloads, reconciles, metadata
-    syncs) replace or extend the frozen cache with freshly allocated objects,
-    which are GC-tracked again, so ComfyUI's post-prompt gc.collect() gets
-    expensive once more. Re-freezing after a short settle delay moves the new
-    objects into the permanent generation. Debounced: only the last schedule
-    wins. When the timer fires while ComfyUI still has prompts queued or
-    running, or while a model is still resident, it reschedules instead of
-    freezing an execution graph that could never be reclaimed (bounded by
-    ``_REFREEZE_MAX_RETRIES``). No-op when no event loop is running.
+    Only the last schedule wins, and busy standalone servers retry a bounded
+    number of times. This is a no-op in ComfyUI plugin mode and when no event
+    loop is running.
     """
+    if os.environ.get("LORA_MANAGER_STANDALONE", "0") != "1":
+        return
     global _pending_refreeze
     try:
         loop = asyncio.get_running_loop()
@@ -224,7 +267,8 @@ def schedule_refreeze(
         else:
             logger.debug(
                 "LoRA Manager: skipped GC re-freeze after %s; prompt queue "
-                "stayed busy or models stayed loaded",
+                "stayed busy, models stayed loaded, or the node cache stayed "
+                "populated",
                 reason,
             )
 
