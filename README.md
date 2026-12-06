@@ -94,9 +94,11 @@ pip install -r requirements.txt
 python standalone.py
 ```
 
-Use `python standalone.py --host 127.0.0.1 --port 9000` to change the listening address or port.
+Standalone listens on `127.0.0.1` by default. Use `python standalone.py --host 0.0.0.0 --port 9000` only when you intentionally want to expose the unauthenticated UI and API to other machines; use `--port` to change only the port.
 
 See [Getting Started](https://github.com/willmiao/ComfyUI-Lora-Manager/wiki/Getting-Started) for model paths, portable settings, and first-run configuration.
+
+For reverse proxy or DNS hostname access in either mode, set `LORA_MANAGER_ALLOWED_HOSTS` to a comma-separated list of exact hostnames, such as `comfy.example.com,comfy.internal`. Do not include schemes, ports, paths, or wildcards. Configure the proxy to preserve the original `Host` header so it matches the browser's `Origin` header.
 
 ## Quick start
 

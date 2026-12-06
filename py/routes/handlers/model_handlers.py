@@ -29,6 +29,7 @@ from ...services.model_file_service import (
     ModelMoveService,
     normalize_relative_folder,
 )
+from ...services.model_lifecycle_service import _require_path_in_library_roots
 from ...services.model_scanner import ReconcileScope
 from ...services.preview_asset_service import PreviewAssetService
 from ...services.service_registry import ServiceRegistry
@@ -716,6 +717,10 @@ class ModelManagementHandler:
                     status=400,
                 )
 
+            _require_path_in_library_roots(
+                file_path, self._service.scanner, label="file_path"
+            )
+
             metadata_path = get_metadata_path(file_path)
             local_metadata = await self._metadata_sync.load_local_metadata(
                 metadata_path
@@ -819,6 +824,18 @@ class ModelManagementHandler:
             if field is None or field.name != "model_path":
                 raise ValueError("Expected 'model_path' field")
             model_path = (await field.read()).decode()
+            try:
+                _require_path_in_library_roots(
+                    model_path, self._service.scanner, label="model_path"
+                )
+            except ValueError as exc:
+                return web.json_response(
+                    {"success": False, "error": str(exc)}, status=400
+                )
+            if not os.path.isfile(os.path.abspath(model_path)):
+                return web.json_response(
+                    {"success": False, "error": "Model file not found"}, status=409
+                )
 
             nsfw_level = 0
             field = await reader.next()
@@ -872,6 +889,19 @@ class ModelManagementHandler:
                     {"success": False, "error": "Image URL is required"}, status=400
                 )
 
+            try:
+                _require_path_in_library_roots(
+                    model_path, self._service.scanner, label="model_path"
+                )
+            except ValueError as exc:
+                return web.json_response(
+                    {"success": False, "error": str(exc)}, status=400
+                )
+            if not os.path.isfile(os.path.abspath(model_path)):
+                return web.json_response(
+                    {"success": False, "error": "Model file not found"}, status=409
+                )
+
             # Rewrite URL to use optimized rendition if it's a Civitai URL
             optimized_url, was_rewritten = rewrite_preview_url(
                 image_url, media_type="image"
@@ -888,8 +918,8 @@ class ModelManagementHandler:
                 f"Downloading preview from {optimized_url} for {model_path}"
             )
             downloader = await get_downloader()
-            success, preview_data, headers = await downloader.download_to_memory(
-                optimized_url, use_auth=False, return_headers=True
+            success, preview_data, headers = await downloader.download_public_to_memory(
+                optimized_url
             )
 
             if not success:
@@ -1005,6 +1035,15 @@ class ModelManagementHandler:
             if not file_path:
                 return web.Response(text="File path is required", status=400)
 
+            try:
+                _require_path_in_library_roots(
+                    file_path, self._service.scanner, label="file_path"
+                )
+            except ValueError as exc:
+                return web.json_response(
+                    {"success": False, "error": str(exc)}, status=400
+                )
+
             if not os.path.isfile(os.path.abspath(file_path)):
                 return web.json_response(
                     {
@@ -1062,6 +1101,15 @@ class ModelManagementHandler:
 
             if not isinstance(new_tags, list):
                 return web.Response(text="Tags must be a list", status=400)
+
+            try:
+                _require_path_in_library_roots(
+                    file_path, self._service.scanner, label="file_path"
+                )
+            except ValueError as exc:
+                return web.json_response(
+                    {"success": False, "error": str(exc)}, status=400
+                )
 
             if not os.path.isfile(os.path.abspath(file_path)):
                 return web.json_response(

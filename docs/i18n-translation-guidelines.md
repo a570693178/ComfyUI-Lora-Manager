@@ -4,7 +4,7 @@ This document is the canonical set of conventions for translating LoRA Manager U
 It applies to **human translators and AI agents** alike. Read it before editing anything in
 `locales/`.
 
-Source of truth: `locales/en.json` (10 locales, 2620 leaf keys; all locales share the exact
+Source of truth: `locales/en.json` (10 locales, 2661 leaf keys; all locales share the exact
 same key structure).
 
 Locales: `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `de`, `es`, `ru`, `he` (RTL).
@@ -391,6 +391,24 @@ Locales: `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `de`, `es`, `ru`, `he` (RTL).
 > (renderings in §2, "Precision override feature"), so no `[TODO: Translate]` placeholder
 > remains; the older setting `settings.layoutSettings.showQuantizationOnCard` keeps its
 > Quantization wording in the source.
+
+> **Status (2026-12, model sampling presets):** the model modal's sampling preset section
+> (`modals.model.samplingPresets.*`, 25 keys) shows a recommended preset inferred from the
+> sampling metadata embedded in the model's example images, or a custom one the user edits and
+> saves into the model's `.metadata.json`; either can be pushed into a ComfyUI workflow. It
+> shipped as `[TODO: Translate]` in all 9 locales and is now translated in the same pass
+> (terminology in §2, "Model sampling presets feature"). Two source fixes came with the pass:
+> `saving` and `modals.model.metadata.baseModelSearchPlaceholder` used U+2026 `…`, which violates
+> R7, so `en.json` now uses ASCII `...` (the `SamplingPresetSection.js` / `BaseModelPicker.js`
+> fallbacks moved with them; the nine locales already used `...` for the search placeholder).
+> No `[TODO: Translate]` placeholder remains.
+
+> **Status (2026-12, verify-all duplicate hashes):** the duplicates banner gained a
+> **Verify All Hashes** action that runs the existing per-group verification over every
+> unverified group, so 8 keys were added — `duplicates.verifyAll` / `.verifyAllTooltip` /
+> `.verifyingAll` and the five `toast.models.verificationAll*` toasts — and translated in all
+> 9 locales in the same pass (renderings in §2, "Duplicates manager"). No
+> `[TODO: Translate]` placeholder remains.
 
 ---
 
@@ -1344,6 +1362,7 @@ when the selection would empty whole groups. The copy reuses the existing duplic
 |---|---|
 | keep this (per-card button) | zh-CN 保留此项 · zh-TW 保留此項 · ja これを保持 · ko 이 항목 유지 · fr Garder cet élément · de Dieses behalten · es Mantener este elemento · ru Оставить этот элемент · he שמור פריט זה |
 | keep latest versions (banner button) | zh-CN 保留最新版本 · zh-TW 保留最新版本 · ja 最新バージョンを保持 · ko 최신 버전 유지 · fr Garder les dernières versions · de Neueste Versionen behalten · es Mantener versiones más recientes · ru Оставить последние версии · he שמור גרסאות אחרונות |
+| verify all hashes (banner button) | zh-CN 验证所有哈希 · zh-TW 驗證所有雜湊 · ja すべてのハッシュを検証 · ko 모든 해시 검증 · fr Vérifier tous les hash · de Alle Hashes verifizieren · es Verificar todos los hashes · ru Проверить все хеши · he אמת את כל ה-hashes |
 | delete selected duplicates (dialog title) | zh-CN 删除已选重复项 · zh-TW 刪除所選重複項 · ja 選択した重複を削除 · ko 선택한 중복 삭제 · fr Supprimer les doublons sélectionnés · de Ausgewählte Duplikate löschen · es Eliminar los duplicados seleccionados · ru Удалить выбранные дубликаты · he מחק כפילויות נבחרות |
 | exit duplicates (toolbar button) | zh-CN 退出重复项 · zh-TW 離開重複項 · ja 重複を終了 · ko 중복 종료 · fr Quitter les doublons · de Duplikate beenden · es Salir de duplicados · ru Выйти из дубликатов · he צא מכפילויות |
 | item (a selected card) | reuse the undo copy: zh-CN 项目 · zh-TW 項目 · ja 項目 · ko 항목 · fr élément · de Element · es elemento · ru элемент · he פריט |
@@ -1365,6 +1384,14 @@ when the selection would empty whole groups. The copy reuses the existing duplic
   short — it is a toolbar label.
 - `duplicates.noGroups` is the models page's empty state once the last group is resolved; the
   recipes page keeps `recipes.duplicates.noGroups`, which describes the matching basis instead.
+- `duplicates.verifyAll` is the banner label and `verifyAllTooltip` says the SHA256 is
+  recalculated from each file's full contents (SHA256 stays Latin; "hash" follows the §5
+  rendering of each locale). `duplicates.verifyingAll` carries `{done}`/`{total}` and keeps
+  the "N/M groups" progress shape with each locale's progressive verb form. The toasts reuse
+  the duplicate-group noun of `duplicates.found`; `verificationAllMismatch` counts **files**
+  in `{count}` (the `verificationCompleteMismatch` shape) while `verificationAllComplete` /
+  `.verificationAllFailed` / `.verificationAllCancelled` count **groups**, so the two counts
+  never share a key. The cancellation toast says the run stopped early, not that it failed.
 
 ### Precision override feature (weight precision / quantization level)
 
@@ -1395,6 +1422,44 @@ while the older layout setting `settings.layoutSettings.showQuantizationOnCard` 
   the source's Title/sentence-case split, and the Latin and Hebrew locales sentence-case this
   action anyway.
 - The toasts follow the sibling `baseModelUpdated` / `baseModelUpdateFailed` shapes.
+
+### Model sampling presets feature (recommended / custom sampling parameters)
+
+The model modal's sampling preset section shows a **Recommended** preset inferred from the
+sampling metadata embedded in the model's example images, or a **Custom** one the user edits and
+saves into the model's metadata; either can be pushed into a ComfyUI workflow. There are only
+four fields: Steps / CFG / Sampler / Scheduler. The sampler and scheduler **values** are
+ComfyUI's own internal names (`euler`, `dpmpp_2m_sde`, `karras`, …) and are never translated —
+only the field labels are. "Steps", "Sampler" and "Scheduler" follow ComfyUI's own terminology
+in each locale (zh-CN 步数/采样器/调度器, zh-TW 步數/取樣器/排程器, ja ステップ数/サンプラー/
+スケジューラー, ko 스텝 수/샘플러/스케줄러, es Pasos/Muestreador/Programador, fr Étapes/
+Échantillonneur/Planificateur), while de keeps the SD-community loanwords `Sampler` /
+`Scheduler`, and `CFG` is Latin in every locale.
+
+| Term | Rendering |
+|---|---|
+| sampling preset (section title) | zh-CN 采样预设 · zh-TW 取樣預設 · ja サンプリングプリセット · ko 샘플링 프리셋 · fr Préréglage d'échantillonnage · de Sampling-Voreinstellung · es Preajuste de muestreo · ru Пресет сэмплинга · he קביעה מראש לדגימה |
+| recommended / custom (mode buttons) | zh-CN 推荐 / 自定义 · zh-TW 建議 / 自訂 · ja 推奨 / カスタム · ko 권장 / 사용자 지정 · fr Recommandé / Personnalisé · de Empfohlen / Benutzerdefiniert · es Recomendado / Personalizado · ru Рекомендуемый / Пользовательский · he מומלץ / מותאם אישית |
+| Steps / CFG / Sampler / Scheduler (field labels) | zh-CN 步数 / CFG / 采样器 / 调度器 · zh-TW 步數 / CFG / 取樣器 / 排程器 · ja ステップ数 / CFG / サンプラー / スケジューラー · ko 스텝 수 / CFG / 샘플러 / 스케줄러 · fr Étapes / CFG / Échantillonneur / Planificateur · de Schritte / CFG / Sampler / Scheduler · es Pasos / CFG / Muestreador / Programador · ru Шаги / CFG / Сэмплер / Планировщик · he שלבים / CFG / דוגם / מתזמן |
+| Send Preset to Workflow (tooltip) | zh-CN 发送预设到工作流 · zh-TW 傳送預設到工作流 · ja プリセットをワークフローに送信 · ko 프리셋을 워크플로로 보내기 · fr Envoyer le préréglage au workflow · de Voreinstellung an Workflow senden · es Enviar el preajuste al workflow · ru Отправить пресет в Workflow · he שלח קביעה מראש ל-Workflow |
+
+- The two mode buttons sit in one segmented control, so **Recommended** / **Custom** are the
+  adjectives that fit the header, not the "Recommended preset" sentence.
+- The save button is icon-only; `create` / `editCustom` are its tooltips and carry the full noun
+  (zh-CN 创建 / 编辑自定义预设, fr Créer / Modifier le préréglage personnalisé, …).
+  `saveCustom` is byte-identical to `common.actions.save`, while `update` uses each locale's
+  imperative update verb (Mettre à jour, Aktualisieren, Actualizar, Обновить, עדכן) instead of
+  the `modelCard.badges.update` badge noun, because the button overwrites an existing custom
+  preset.
+- `sendStandalone` is byte-identical to `toast.general.cannotInteractStandalone` in every
+  locale (same sentence, same action).
+- `inferred` / `inferredPartial` carry `{count}` = the number of example images that had
+  sampling metadata. ru attaches the count in parentheses
+  (`… в примерах изображений ({count})`) so the number never has to govern the image noun;
+  ja/ko put the count before the noun (例画像 {count} 枚 / 예시 이미지 {count}개).
+- The status line under the header is a fragment, not a sentence (`customSaved` holds
+  "this model's metadata" with the §5 metadata noun). `saving` is the button's busy label and
+  keeps the ASCII `...` of `common.status.loading`.
 
 ---
 
