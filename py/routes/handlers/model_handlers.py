@@ -53,7 +53,10 @@ from ...services.websocket_progress_callback import (
 )
 from ...services.download_queue_service import DownloadQueueService
 from ...services.errors import RateLimitError, ResourceNotFoundError
-from ...utils.civitai_utils import resolve_license_payload
+from ...utils.civitai_utils import (
+    ADVANCED_LICENSE_PERMISSION_KEYS,
+    resolve_license_payload,
+)
 from ...utils.file_utils import calculate_sha256
 from ...utils.metadata_manager import MetadataManager
 from ...utils.paid_access import is_early_access_deadline_active
@@ -67,6 +70,22 @@ LICENSE_FIELDS = (
     "allowDerivatives",
     "allowDifferentLicense",
 )
+
+
+def _parse_license_permissions(request: web.Request) -> Dict[str, str]:
+    """Parse repeated ``license_permission=<key>:<include|exclude>`` params.
+
+    Only known permission keys and the two valid states are kept, so a stale
+    client or a hand-edited URL cannot widen or silently change the filter.
+    """
+    permissions: Dict[str, str] = {}
+    for raw in request.query.getall("license_permission", []):
+        key, _, state = raw.partition(":")
+        key = key.strip()
+        state = state.strip().lower()
+        if key in ADVANCED_LICENSE_PERMISSION_KEYS and state in ("include", "exclude"):
+            permissions[key] = state
+    return permissions
 
 
 _broadcast_models_changed_tasks: set = set()
@@ -450,6 +469,9 @@ class ModelListingHandler:
         else:
             allow_selling_generated_content = None  # None means no filter applied
 
+        # Fine-grained license permissions (the collapsible filter group)
+        license_permissions = _parse_license_permissions(request)
+
         # Name pattern filters for LoRA Pool
         name_pattern_include = request.query.getall("name_pattern_include", [])
         name_pattern_exclude = request.query.getall("name_pattern_exclude", [])
@@ -496,6 +518,7 @@ class ModelListingHandler:
             "update_available_only": update_available_only,
             "credit_required": credit_required,
             "allow_selling_generated_content": allow_selling_generated_content,
+            "license_permissions": license_permissions,
             "model_types": model_types,
             "name_pattern_include": name_pattern_include,
             "name_pattern_exclude": name_pattern_exclude,
@@ -658,7 +681,7 @@ class ModelManagementHandler:
                 sha256=model_data["sha256"],
                 file_path=file_path,
                 model_data=model_data,
-                update_cache_func=self._service.scanner.update_single_model_cache,
+                update_cache_func=self._persist_fetched_metadata,
             )
             formatted = await self._service.format_response(model_data)
             if not success:
@@ -690,6 +713,26 @@ class ModelManagementHandler:
                 exc_info=True,
             )
             return web.json_response({"success": False, "error": str(exc)}, status=500)
+
+    async def _persist_fetched_metadata(
+        self,
+        original_path: str,
+        new_path: str,
+        metadata: Optional[Dict[str, Any]],
+    ) -> Any:
+        """Persist one fetched metadata row without rewriting the whole cache.
+
+        The single-model refresh used to run the full cache maintenance chain
+        (whole-table SQLite save + re-sort + download-history scan) for one
+        model, which costs seconds per model on a large library. A fetch never
+        moves the file, so the targeted single-row path is enough; scanners
+        without it (test doubles, older builds) keep the full path.
+        """
+        scanner = self._service.scanner
+        persist = getattr(scanner, "update_single_model_from_fetch", None)
+        if callable(persist):
+            return await persist(original_path, new_path, metadata)
+        return await scanner.update_single_model_cache(original_path, new_path, metadata)
 
     async def relink_civitai(self, request: web.Request) -> web.Response:
         try:
@@ -1976,6 +2019,8 @@ class ModelQueryHandler:
                     allow_selling_generated_content.lower() not in ("false", "0", "")
                 )
 
+            license_permissions = _parse_license_permissions(request)
+
             # When requested, merge the manager page's active filters stored
             # server-side. Explicit query parameters take precedence over the
             # stored values.
@@ -2012,6 +2057,8 @@ class ModelQueryHandler:
                     allow_selling_generated_content = injected[
                         "allow_selling_generated_content"
                     ]
+                if not license_permissions and injected.get("license_permissions"):
+                    license_permissions = injected["license_permissions"]
 
             # The presence of the recursive param (always sent by the loras
             # widget when filter mode is on) signals that the filter pipeline
@@ -2027,6 +2074,7 @@ class ModelQueryHandler:
                 or bool(auto_tag_filters)
                 or credit_required is not None
                 or allow_selling_generated_content is not None
+                or bool(license_permissions)
             )
 
             match_model_name = request.query.get("match_model_name", "").lower() in (
@@ -2048,6 +2096,7 @@ class ModelQueryHandler:
                 tag_logic=tag_logic,
                 credit_required=credit_required,
                 allow_selling_generated_content=allow_selling_generated_content,
+                license_permissions=license_permissions,
                 apply_filters=apply_filters,
             )
 
@@ -2650,6 +2699,51 @@ class ModelDownloadHandler:
             completed_at_raw = request.query.get("completed_at")
             completed_at = float(completed_at_raw) if completed_at_raw else None
 
+            cancel_requested = status.strip().lower() in {"canceled", "cancelled"}
+            cancelled_active = False
+            if cancel_requested and self._download_coordinator is not None:
+                # The companion extension records a cancel locally before the
+                # backend answers, and may mark an item canceled while this
+                # backend is still transferring it (for example when the
+                # extension shows it as queued). Stop that worker before
+                # moving the row out of the queue, or the transfer would keep
+                # running with no queue record left to cancel.
+                is_active = False
+                checker = getattr(self._download_coordinator, "has_active_download", None)
+                if checker is not None:
+                    try:
+                        is_active = bool(await checker(download_id))
+                    except Exception:
+                        self._logger.warning(
+                            "Failed to check active state for download %s while cancelling",
+                            download_id,
+                            exc_info=True,
+                        )
+                if is_active:
+                    self._logger.info(
+                        "Queue item %s marked canceled while active; stopping backend task",
+                        download_id,
+                    )
+                    cancel_result = await self._download_coordinator.cancel_download(
+                        download_id
+                    )
+                    if not cancel_result.get("success"):
+                        if cancel_result.get("error") == "Download task not found":
+                            # The worker finished between the activity check and
+                            # the cancel request; fall through to the terminal
+                            # transition as usual.
+                            is_active = False
+                        else:
+                            self._logger.warning(
+                                "Failed to stop active download %s while marking it "
+                                "canceled: %s",
+                                download_id,
+                                cancel_result.get("error") or cancel_result,
+                            )
+                            return web.json_response(cancel_result)
+                    else:
+                        cancelled_active = True
+
             service = await DownloadQueueService.get_instance()
             item = await service.complete_download(
                 download_id=download_id,
@@ -2661,6 +2755,18 @@ class ModelDownloadHandler:
                 completed_at=completed_at,
             )
             if item is None:
+                if cancelled_active:
+                    # The worker's cancellation handler already moved the row
+                    # into history as canceled.
+                    return web.json_response(
+                        {"success": True, "item": None, "canceled": True}
+                    )
+                if cancel_requested:
+                    self._logger.info(
+                        "Queue complete (canceled) for download %s: no queue row "
+                        "and no active task found",
+                        download_id,
+                    )
                 # A missing queue item (already completed, or never queued) is
                 # a normal business outcome, not a routing error. Return 200
                 # so the browser extension's apiFetch 404-fallback and the
@@ -2752,13 +2858,20 @@ class ModelCivitaiHandler:
         self._metadata_sync = metadata_sync
         self._metadata_refresh_use_case = metadata_refresh_use_case
         self._metadata_progress_callback = metadata_progress_callback
+        self._metadata_refresh_lock = asyncio.Lock()
 
     async def fetch_all_civitai(self, request: web.Request) -> web.Response:
-        try:
-            result = await self._metadata_refresh_use_case.execute_with_error_handling(
-                progress_callback=self._metadata_progress_callback
+        if self._metadata_refresh_lock.locked():
+            return web.json_response(
+                {"success": False, "error": "Bulk metadata refresh is already running"},
+                status=409,
             )
-            return web.json_response(result)
+        try:
+            async with self._metadata_refresh_lock:
+                result = await self._metadata_refresh_use_case.execute_with_error_handling(
+                    progress_callback=self._metadata_progress_callback
+                )
+                return web.json_response(result)
         except Exception as exc:
             self._logger.error(
                 "Error in fetch_all_civitai for %ss: %s",

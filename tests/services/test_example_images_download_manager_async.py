@@ -202,6 +202,13 @@ async def test_progress_is_persisted_for_downloaded_models(
     # throttles by time so a large run does not rewrite the file thousands of
     # times.
     monkeypatch.setattr(download_module, "PROGRESS_SAVE_INTERVAL_SECONDS", 0.0)
+    # Serialize model processing: with the default concurrency of 2, the
+    # completed count can advance between the every-10-models decision and the
+    # save that records it, so the recorded value is 11 on a slow runner even
+    # though the boundary save did run. The concurrency path has its own test.
+    monkeypatch.setitem(
+        settings_manager.settings, "example_images_model_concurrency", 1
+    )
 
     monkeypatch.setitem(settings_manager.settings, "example_images_path", str(tmp_path))
 
@@ -747,7 +754,11 @@ async def test_not_found_example_images_are_cleaned(
         staticmethod(fake_save_metadata),
     )
     monkeypatch.setattr(download_module, "get_downloader", fake_get_downloader)
-    monkeypatch.setattr(download_module, "_model_directory_has_files", lambda _path: False)
+    monkeypatch.setattr(
+        download_module,
+        "_scan_example_folder",
+        lambda _path: (True, False, False),
+    )
 
     result = await manager.start_download({"model_types": ["lora"], "delay": 0, "optimize": False})
     assert result["success"] is True
@@ -1174,14 +1185,14 @@ async def test_model_folder_io_runs_off_event_loop(
     }
     event_loop_thread = threading.get_ident()
     io_threads = []
-    original_has_files = download_module._model_directory_has_files
+    original_scan_folder = download_module._scan_example_folder
 
-    def recording_has_files(path: str) -> bool:
+    def recording_scan_folder(path: str) -> tuple[bool, bool, bool]:
         io_threads.append(threading.get_ident())
-        return original_has_files(path)
+        return original_scan_folder(path)
 
     monkeypatch.setattr(
-        download_module, "_model_directory_has_files", recording_has_files
+        download_module, "_scan_example_folder", recording_scan_folder
     )
 
     await _run_single_model_download(

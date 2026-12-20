@@ -37,7 +37,12 @@ from ..utils.recipes_paths import (
     get_effective_recipes_dir,
     normalized_recipes_dir_key,
 )
-from ..utils.root_paths import normalize_root_identity, normalize_root_spelling
+from ..utils.root_paths import (
+    find_containing_root,
+    is_same_or_child_path,
+    normalize_root_identity,
+    normalize_root_spelling,
+)
 from .compact_civitai import compact_civitai_payload
 from .model_cache import ModelCache
 from .model_hash_index import ModelHashIndex
@@ -3209,9 +3214,7 @@ class ModelScanner:
         for root in self.get_model_roots():
             root_abs = os.path.abspath(root)
             root_key = os.path.normcase(root_abs)
-            if recipes_key != root_key and not recipes_key.startswith(
-                root_key + os.sep
-            ):
+            if not is_same_or_child_path(recipes_key, root_key):
                 continue
             rel = os.path.relpath(recipes_abs, root_abs).replace(os.sep, "/")
             if rel and rel != ".":
@@ -3533,6 +3536,9 @@ class ModelScanner:
 
         if touched:
             changed = True
+            rebuild_path_index = getattr(cache, "rebuild_path_index", None)
+            if callable(rebuild_path_index):
+                rebuild_path_index()
             await self._rewrite_sidecar_paths(touched)
             folders = set(item.get("folder", "") for item in cache.raw_data)
             cache.folders = sorted(folders, key=lambda x: x.lower())
@@ -3855,24 +3861,9 @@ class ModelScanner:
         return normalized.replace('\\', '/')
 
     def _find_root_for_file(self, file_path: Optional[str]) -> Optional[str]:
-        """Return the configured root directory that contains ``file_path``."""
+        """Return the most specific configured root containing ``file_path``."""
 
-        normalized_path = self._normalize_path_value(file_path)
-        if not normalized_path:
-            return None
-
-        for root in self.get_model_roots() or []:
-            normalized_root = self._normalize_path_value(root)
-            if not normalized_root:
-                continue
-
-            if (
-                normalized_path == normalized_root
-                or normalized_path.startswith(f"{normalized_root}/")
-            ):
-                return root
-
-        return None
+        return find_containing_root(file_path, self.get_model_roots() or [])
 
     @staticmethod
     def _find_cached_sidecar_path(entry: Mapping[str, Any]) -> Optional[str]:
@@ -5144,7 +5135,26 @@ class ModelScanner:
         if metadata and cache_entry is not None:
             return cache_entry
         return True
-        
+
+    async def update_single_model_from_fetch(
+        self,
+        original_path: str,
+        new_path: str,
+        metadata: Optional[Dict[str, Any]],
+    ) -> Union[bool, Dict[str, Any]]:
+        """Persist one fetched metadata row without rewriting the whole cache.
+
+        A metadata fetch never moves the file, so the targeted single-row path
+        is enough. The regular :meth:`update_single_model_cache` would rewrite
+        every row (and re-sort) for one model, which is seconds of work per
+        model on a large library. Moves and empty metadata keep the full path.
+        """
+        if original_path == new_path and metadata is not None:
+            changed = await self.sync_cache_from_metadata(original_path, metadata)
+            await self._sync_download_history([metadata], source="scan")
+            return changed
+        return await self.update_single_model_cache(original_path, new_path, metadata)
+
     async def sync_cache_from_metadata(
         self, file_path: str, metadata_dict: Dict[str, Any]
     ) -> bool:
@@ -5200,13 +5210,16 @@ class ModelScanner:
         cache = await self.get_cached_data()
 
         # Locate the existing cache entry -----------------------------------
-        existing_idx: Optional[int] = None
-        existing_entry: Optional[Dict[str, Any]] = None
-        for i, item in enumerate(cache.raw_data):
-            if item.get("file_path") == file_path:
-                existing_entry = item
-                existing_idx = i
-                break
+        get_entry_by_path = getattr(cache, "get_entry_by_path", None)
+        if callable(get_entry_by_path):
+            existing_entry: Optional[Dict[str, Any]] = cast(
+                Optional[Dict[str, Any]], get_entry_by_path(file_path)
+            )
+        else:
+            existing_entry = next(
+                (item for item in cache.raw_data if item.get("file_path") == file_path),
+                None,
+            )
 
         # Build the desired entry from metadata ------------------------------
         folder_value = (
@@ -5250,11 +5263,13 @@ class ModelScanner:
             return False
 
         # Re-validate: the cache may have been replaced concurrently
-        # (e.g. by _apply_scan_result).  Use identity check, not equality,
-        # so we detect when the raw_data list was swapped out from under us.
-        if self._cache is None or not any(
-            item is existing_entry for item in self._cache.raw_data
-        ):
+        # (e.g. by _apply_scan_result). Use identity, not equality.
+        if self._cache is not cache:
+            return False
+        if callable(get_entry_by_path):
+            if get_entry_by_path(file_path) is not existing_entry:
+                return False
+        elif not any(item is existing_entry for item in cache.raw_data):
             return False
 
         # ---- Differences detected: apply targeted, in-place updates --------

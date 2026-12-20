@@ -17,6 +17,7 @@ import { sidebarManager } from '../components/SidebarManager.js';
 // not use BaseModelApiClient (e.g. recipes) can reuse them without pulling
 // this module's import cycle (modelApiFactory -> loraApi -> baseModelApi).
 import { createScanEtaTracker, formatScanRemainingTime } from '../utils/scanEtaUtils.js';
+import { ADVANCED_LICENSE_FILTER_KEYS } from '../utils/constants.js';
 export { createScanEtaTracker, formatScanRemainingTime };
 
 /**
@@ -776,7 +777,8 @@ export class BaseModelApiClient {
             });
 
             if (!response.ok) {
-                throw new Error('Failed to refresh metadata');
+                const errorPayload = await response.json().catch(() => null);
+                throw new Error(errorPayload?.error || 'Failed to refresh metadata');
             }
 
             const data = await response.json();
@@ -928,7 +930,13 @@ export class BaseModelApiClient {
                 });
 
                 if (!response.ok) {
-                    throw new Error('Failed to fetch metadata');
+                    // The backend answers 409 with a readable reason when a
+                    // fetch is already running; surface it instead of a
+                    // generic failure so the toast is actionable.
+                    const errorPayload = await response.json().catch(() => null);
+                    throw new Error(
+                        errorPayload?.error || 'Failed to fetch metadata'
+                    );
                 }
 
                 // Wait for the operation to complete via WebSocket
@@ -977,7 +985,7 @@ export class BaseModelApiClient {
     }
 
     _showFailureDetailsModal(data) {
-        const { failures = [], success, processed, total, failure_count, skipped_count, elapsed_seconds, offline_skipped = 0, offline_roots = [] } = data;
+        const { failures = [], success, processed, total, failure_count, skipped_count, not_processed = 0, deferred_count = 0, elapsed_seconds, offline_skipped = 0, offline_roots = [] } = data;
 
         const offlineRootNames = offline_roots.map((root) => root.label || root.path || String(root)).join(', ');
 
@@ -1000,6 +1008,10 @@ export class BaseModelApiClient {
                     ${data.status === 'rate_limited' ? `
                     <div class="refresh-rate-limited-notice">
                         <i class="fas fa-exclamation-triangle"></i> ${translate('modals.metadataFetchSummary.rateLimitedNotice', {}, 'Fetch aborted: the metadata provider rate limit was reached. Re-run "Fetch from Civitai" later to retry the remaining models.')}
+                    </div>` : ''}
+                    ${deferred_count > 0 ? `
+                    <div class="refresh-rate-limited-notice">
+                        <i class="fas fa-clock"></i> ${translate('modals.metadataFetchSummary.providerCooldownNotice', { count: deferred_count }, 'Skipped ' + deferred_count + ' models because CivArchive is cooling down. They stay queued and will be retried on the next fetch.')}
                     </div>` : ''}
 
                     <div class="refresh-summary-stats">
@@ -1026,6 +1038,13 @@ export class BaseModelApiClient {
                             <div class="stat-card-body">
                                 <span class="stat-card-label">${translate('modals.metadataFetchSummary.statOffline', {}, 'Drive Offline')}</span>
                                 <span class="stat-card-value">${offline_skipped}</span>
+                            </div>
+                        </div>` : ''}
+                        ${not_processed > 0 ? `
+                        <div class="stat-card stat-card-skipped">
+                            <div class="stat-card-body">
+                                <span class="stat-card-label">${translate('modals.metadataFetchSummary.statNotProcessed', {}, 'Not Processed')}</span>
+                                <span class="stat-card-value">${not_processed}</span>
                             </div>
                         </div>` : ''}
                         <div class="stat-card stat-card-total">
@@ -2002,6 +2021,15 @@ export class BaseModelApiClient {
                         params.append('allow_selling_generated_content', 'false');
                     }
                 }
+
+                // Fine-grained permissions from the collapsible group; the
+                // backend reads repeated `<key>:<include|exclude>` values.
+                ADVANCED_LICENSE_FILTER_KEYS.forEach((key) => {
+                    const state = licenseFilters[key];
+                    if (state === 'include' || state === 'exclude') {
+                        params.append('license_permission', `${key}:${state}`);
+                    }
+                });
             }
 
             if (pageState.filters.modelTypes && pageState.filters.modelTypes.length > 0) {
@@ -2024,6 +2052,10 @@ export class BaseModelApiClient {
     }
 
     _addModelSpecificParams(params, pageState) {
+        if (this.modelType === 'loras' && pageState.temporaryLaunch) {
+            return;
+        }
+
         // Check for View Local Versions filter (takes priority over recipe filters)
         if (this._isVlmActiveForPage()) {
             params.append('civitai_model_id', getSessionItem('vlm_model_id'));

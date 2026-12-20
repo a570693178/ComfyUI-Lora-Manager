@@ -3295,6 +3295,9 @@ export class SidebarManager {
         if (typeof this.pageControls?.isVlmActive === 'function' && this.pageControls.isVlmActive()) {
             this.pageControls.exitVlmForNavigation();
         }
+        if (this.pageControls?.pageState?.temporaryLaunch) {
+            this.pageControls.pageState.temporaryLaunch = null;
+        }
 
         // In user view there are no folder targets; selecting the root
         // (header click) clears the user/tag filter instead.
@@ -4561,6 +4564,15 @@ export class SidebarManager {
         // User view persists a creator/tag selection instead of a folder
         if (this.displayMode === 'user') {
             return this.restoreSelectedUser();
+        }
+
+        const temporaryLaunch = this.pageControls?.pageState?.temporaryLaunch;
+        if (temporaryLaunch) {
+            this.selectedPath = temporaryLaunch.libraryWide ? '' : temporaryLaunch.folder;
+            this.updateTreeSelection();
+            this.updateBreadcrumbs();
+            this.updateSidebarHeader();
+            return;
         }
 
         const activeFolder = getStorageItem(`${this.pageType}_activeFolder`);

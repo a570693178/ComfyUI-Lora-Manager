@@ -23,8 +23,12 @@ from .model_query import (
 )
 from .settings_manager import get_settings_manager
 from .model_sources import source_group_key
-from .model_cache import sort_by_published_at
-from ..utils.civitai_utils import build_civitai_model_page_url, decode_license_flags
+from .model_cache import sort_by_published_at, sort_by_tag_order
+from ..utils.civitai_utils import (
+    LICENSE_PERMISSION_BITS,
+    build_civitai_model_page_url,
+    decode_license_flags,
+)
 from ..utils.root_paths import normalize_root_identity
 from ..utils.sidecar_paths import is_centralized
 
@@ -91,6 +95,7 @@ class BaseModelService(ABC):
         update_available_only: bool = False,
         credit_required: Optional[bool] = None,
         allow_selling_generated_content: Optional[bool] = None,
+        license_permissions: Optional[Dict[str, str]] = None,
         tag_logic: str = "any",
         creator: str | None = None,
         creator_tag: str | None = None,
@@ -265,6 +270,14 @@ class BaseModelService(ABC):
                 lambda item: (item.get("model_name") or item.get("file_name") or ""),
             )
 
+        if sort_params.key == "tag_order" and civitai_model_id is None:
+            sorted_data = sort_by_tag_order(
+                sorted_data,
+                sort_params.order,
+                self.settings.get("tag_sort_order", ""),
+                lambda item: (item.get("model_name") or item.get("file_name") or ""),
+            )
+
         t1 = time.perf_counter()
         if hash_filters:
             filtered_data = await self._apply_hash_filters(sorted_data, hash_filters)
@@ -304,6 +317,11 @@ class BaseModelService(ABC):
             if allow_selling_generated_content is not None:
                 filtered_data = await self._apply_allow_selling_filter(
                     filtered_data, allow_selling_generated_content
+                )
+
+            if license_permissions:
+                filtered_data = await self._apply_license_permissions_filter(
+                    filtered_data, license_permissions
                 )
         filter_duration = time.perf_counter() - t1
         post_filter_count = len(filtered_data)
@@ -462,6 +480,13 @@ class BaseModelService(ABC):
             result = list(data)
             rng.shuffle(result)
             return result
+        elif key_name == "tag_order":
+            return sort_by_tag_order(
+                data,
+                sort_params.order,
+                self.settings.get("tag_sort_order", ""),
+                lambda item: (item.get("model_name") or item.get("file_name") or ""),
+            )
         elif key_name == "size":
             key_fn = lambda item: (
                 int(item.get("size", 0) or 0),
@@ -652,6 +677,45 @@ class BaseModelService(ABC):
                     filtered_data.append(item)
 
         return filtered_data
+
+    async def _apply_license_permissions_filter(
+        self,
+        data: List[Dict[str, Any]],
+        permissions: Dict[str, str],
+    ) -> List[Dict[str, Any]]:
+        """Filter items by individual CivitAI permissions.
+
+        Args:
+            data: List of model data items.
+            permissions: Mapping of permission key (see
+                :data:`py.utils.civitai_utils.LICENSE_PERMISSION_BITS`) to
+                ``"include"`` (keep items that grant the permission) or
+                ``"exclude"`` (keep items that do not). Unknown keys and states
+                are ignored so an older client cannot break the request.
+
+        Items without real license metadata keep the cache's all-permissions
+        default (127), exactly like the two legacy license filters.
+        """
+        active = {
+            key: state
+            for key, state in (permissions or {}).items()
+            if key in LICENSE_PERMISSION_BITS and state in ("include", "exclude")
+        }
+        if not active:
+            return data
+
+        def matches(item: Dict[str, Any]) -> bool:
+            raw_flags = item.get("license_flags", 127)
+            try:
+                flags = int(raw_flags)
+            except (TypeError, ValueError):
+                flags = 127
+            return all(
+                bool(flags & LICENSE_PERMISSION_BITS[key]) == (state == "include")
+                for key, state in active.items()
+            )
+
+        return [item for item in data if matches(item)]
 
     async def annotate_update_flags(
         self,
@@ -1875,6 +1939,7 @@ class BaseModelService(ABC):
         tag_logic: str = "any",
         credit_required: Optional[bool] = None,
         allow_selling_generated_content: Optional[bool] = None,
+        license_permissions: Optional[Dict[str, str]] = None,
         recursive: bool = True,
     ) -> List[Dict[str, Any]]:
         """Apply the list-endpoint filter pipeline to raw cache entries.
@@ -1911,6 +1976,10 @@ class BaseModelService(ABC):
         if allow_selling_generated_content is not None:
             filtered = await self._apply_allow_selling_filter(
                 filtered, allow_selling_generated_content
+            )
+        if license_permissions:
+            filtered = await self._apply_license_permissions_filter(
+                filtered, license_permissions
             )
         return filtered
 
@@ -1965,6 +2034,7 @@ class BaseModelService(ABC):
         tag_logic: str = "any",
         credit_required: Optional[bool] = None,
         allow_selling_generated_content: Optional[bool] = None,
+        license_permissions: Optional[Dict[str, str]] = None,
         recursive: bool = True,
         apply_filters: bool = False,
         match_model_name: bool = False,
@@ -1997,6 +2067,7 @@ class BaseModelService(ABC):
                 auto_tags,
                 credit_required is not None,
                 allow_selling_generated_content is not None,
+                license_permissions,
             ]
         )
         if has_filters:
@@ -2012,6 +2083,7 @@ class BaseModelService(ABC):
                 tag_logic=tag_logic,
                 credit_required=credit_required,
                 allow_selling_generated_content=allow_selling_generated_content,
+                license_permissions=license_permissions,
                 recursive=recursive,
             )
 

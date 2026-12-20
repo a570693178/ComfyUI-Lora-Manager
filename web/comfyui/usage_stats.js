@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { lmUrl } from "./base_path.js";
+import { t } from "./i18n.js";
 import { showToast } from "./utils.js";
 import { getAutoPathCorrectionPreference, getUsageStatisticsPreference } from "./settings.js";
 
@@ -131,27 +132,38 @@ app.registerExtension({
             
             const foundPaths = data.relative_paths;
             const firstPath = foundPaths[0];
-            
+
+            // Only apply a correction the widget can accept. LoraManager indexes
+            // models from the models root ("diffusion_models/<dir>/<file>"), while
+            // a loader's own combo list is relative to its folder ("<dir>/<file>").
+            // Writing a value outside the list leaves the node invalid and fails
+            // prompt validation ("Value not in list"), so keep the current path.
+            const widget = node.widgets[widgetIndex];
+            const allowedValues = widget?.options?.values;
+            if (Array.isArray(allowedValues) && allowedValues.length > 0 && !allowedValues.includes(firstPath)) {
+                return;
+            }
+
             // Check if we need to update the path
             if (firstPath !== currentPath) {
                 // Update the widget value
                 // node.widgets_values[widgetIndex] = firstPath;
-                node.widgets[widgetIndex].value = firstPath;
+                widget.value = firstPath;
                 
                 if (foundPaths.length === 1) {
                     // Single match found - success
                     showToast({
                         severity: 'info',
-                        summary: 'LoRA Manager Path Correction',
-                        detail: `Updated path for ${fileName}: ${firstPath}`,
+                        summary: t("usageStats.pathCorrection", "LoRA Manager Path Correction"),
+                        detail: t("usageStats.pathUpdated", "Updated path for {fileName}: {path}", { fileName, path: firstPath }),
                         life: 5000
                     });
                 } else {
                     // Multiple matches found - warning
                     showToast({
                         severity: 'warn',
-                        summary: 'LoRA Manager Path Correction',
-                        detail: `Multiple paths found for ${fileName}, using: ${firstPath}`,
+                        summary: t("usageStats.pathCorrection", "LoRA Manager Path Correction"),
+                        detail: t("usageStats.multiplePaths", "Multiple paths found for {fileName}, using: {path}", { fileName, path: firstPath }),
                         life: 5000
                     });
                 }

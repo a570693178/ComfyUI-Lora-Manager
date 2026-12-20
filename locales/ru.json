@@ -44,7 +44,8 @@
             "korean": "한국어",
             "french": "Français",
             "spanish": "Español",
-            "Hebrew": "עברית"
+            "Hebrew": "עברית",
+            "arabic": "العربية"
         },
         "fileSize": {
             "zero": "0 Байт",
@@ -292,6 +293,15 @@
             "allowSellingGeneratedContent": "Продажа разрешена",
             "allowSellingGeneratedContentTooltip": "Разрешить продажу сгенерированных изображений",
             "noCreditRequiredTooltip": "Использование модели без указания автора",
+            "morePermissions": "Дополнительные права",
+            "sellModel": "Продажа модели",
+            "sellModelTooltip": "Разрешить продажу самой модели или созданных на её основе объединений",
+            "generationServices": "Сервисы генерации",
+            "generationServicesTooltip": "Разрешить предоставление модели через CivitAI или другие сервисы генерации",
+            "createMerges": "Создание объединений",
+            "createMergesTooltip": "Разрешить совместное использование моделей, созданных объединением этой модели с другими",
+            "mergeRelicense": "Другие права для объединений",
+            "mergeRelicenseTooltip": "Разрешить объединённым моделям использовать другие права, чем у этой модели",
             "noTags": "Без тегов",
             "tagSearchPlaceholder": "Поиск тегов...",
             "noTagMatches": "Нет тегов, соответствующих текущему поиску.",
@@ -402,6 +412,7 @@
             "videoSettings": "Настройки видео",
             "cardPreview": "Превью карточек",
             "layoutSettings": "Настройки макета",
+            "sorting": "Сортировка",
             "licenseIcons": "Значки лицензии",
             "misc": "Разное",
             "backup": "Резервные копии",
@@ -474,8 +485,8 @@
             }
         },
         "videoSettings": {
-            "autoplayOnHover": "Автовоспроизведение видео при наведении",
-            "autoplayOnHoverHelp": "Воспроизводить превью видео только при наведении курсора"
+            "autoplayVideoPreviews": "Автовоспроизведение превью видео",
+            "autoplayVideoPreviewsHelp": "Автоматически воспроизводить превью видео. Если отключено, видео воспроизводится только при наведении курсора"
         },
         "cardPreview": {
             "cycleOnHover": "Переключать примеры изображений при наведении",
@@ -766,6 +777,11 @@
             "notReadable": "Путь недоступен для чтения",
             "notWritable": "Путь недоступен для записи"
         },
+        "tagSortOrder": {
+            "title": "Пользовательский порядок тегов",
+            "description": "Задайте порядок, используемый при сортировке по пользовательскому порядку тегов. Разделяйте теги запятыми или новыми строками. Модели без совпадающего тега отображаются в конце. Это не влияет на папки загрузки или организации.",
+            "placeholder": "excellent, good, average, needs_review, untested"
+        },
         "priorityTags": {
             "title": "Приоритетные теги",
             "description": "Настройте порядок приоритетов тегов для каждого типа моделей (например, character, concept, style(toon|toon_style)).",
@@ -1037,6 +1053,9 @@
                 "usage": "Число использований",
                 "usageDesc": "Больше",
                 "usageAsc": "Меньше",
+                "tagOrder": "Пользовательский порядок тегов",
+                "tagOrderAsc": "Настроенный порядок",
+                "tagOrderDesc": "Обратный настроенный порядок",
                 "versionsCount": "Локальные версии",
                 "versionsCountDesc": "Сначала больше версий",
                 "versionsCountAsc": "Сначала меньше версий",
@@ -1979,6 +1998,7 @@
                 "outside_roots": "Вне корней библиотеки",
                 "missing_metadata": "Нет метаданных",
                 "path_too_long": "Слишком длинный целевой путь",
+                "category_root_changed": "Перемещение между категориями",
                 "target_exists": "Целевой путь уже существует",
                 "planned_collision": "Конфликт запланированных перемещений",
                 "move_failed": "Перемещение не удалось",
@@ -2236,6 +2256,7 @@
         "moveModel": {
             "targetLocationPreview": "Предпросмотр целевого расположения:",
             "selectModelRoot": "Выберите корень моделей:",
+            "typeChangeHint": "Модели, перемещённые в эту корневую папку, классифицируются как {type}.",
             "targetFolderPath": "Путь к целевой папке:",
             "browseFolders": "Обзор папок:",
             "createNewFolder": "Создать новую папку",
@@ -2405,9 +2426,14 @@
                 "noMetadata": "Нет метаданных модели, чтобы вывести рекомендуемый пресет",
                 "customSaved": "Сохранено в метаданных этой модели",
                 "customNew": "Создайте собственные настройки для этой модели",
-                "create": "Создать пользовательский пресет",
-                "editCustom": "Изменить пользовательский пресет",
                 "saveCustom": "Сохранить",
+                "saveRecommended": "Сохранить рекомендуемые настройки",
+                "savedRecommended": "Рекомендуемые настройки сохранены",
+                "saveRecommendedFailed": "Не удалось сохранить рекомендуемые настройки",
+                "restoreField": "Восстановить выведенное значение",
+                "restoreAll": "Восстановить все выведенные значения",
+                "editedFields": "Изменённые поля: {count}",
+                "restoreFieldValue": "Восстановить выведенное значение: {value}",
                 "update": "Обновить",
                 "saving": "Сохранение...",
                 "send": "Отправить пресет в Workflow",
@@ -2604,6 +2630,7 @@
             "statSuccess": "Успешно",
             "statFailed": "Ошибка",
             "statSkipped": "Пропущено",
+            "statNotProcessed": "Не обработано",
             "statOffline": "Диск недоступен",
             "statTotal": "Всего проверено",
             "statDuration": "Длительность",
@@ -2614,7 +2641,8 @@
             "downloadCsv": "Скачать CSV",
             "columnModelName": "Имя модели",
             "columnError": "Ошибка",
-            "rateLimitedNotice": "Получение прервано: достигнут лимит запросов у поставщика метаданных. Повторно запустите «Получить метаданные с CivitAI» позже, чтобы повторить оставшиеся модели."
+            "rateLimitedNotice": "Получение прервано: достигнут лимит запросов у поставщика метаданных. Повторно запустите «Получить метаданные с CivitAI» позже, чтобы повторить оставшиеся модели.",
+            "providerCooldownNotice": "Пропущено {count} модел(ей), так как для CivArchive временно действует лимит запросов. Они остаются в очереди и будут повторно обработаны при следующем получении."
         },
         "downloadBatchSummary": {
             "title": "Сводка пакетной загрузки",
@@ -2801,6 +2829,13 @@
             "promptFailed": "Не удалось отправить промпт",
             "imageSourceMissing": "Источник изображения не указан",
             "noImageTargets": "В Workflow нет совместимых целевых узлов для изображений.\nЩёлкните правой кнопкой мыши по узлу Load Image в ComfyUI → Mark as → Send Image Target",
+            "imageMarkerIgnored": "Маркер Send Image Target на узле «{title}» проигнорирован: у этого узла нет входа для изображения. Изображение будет отправлено в другой узел изображения.",
+            "imageTargetUnusable": "Узел, отмеченный как цель для изображения «{title}», не может принимать изображения: {reason}.\nСнимите маркер с этого узла или отметьте узел Load Image.",
+            "imageTargetReasonUnavailable": "у него нет доступного входа для изображения",
+            "imageTargetReasonDisabled": "он отключён или обойдён",
+            "imageTargetReasonExcluded": "он исключён из целей отправки",
+            "imageTargetReasonOutputFolder": "он загружает изображения из папки output ComfyUI, а не из папки input",
+            "imageTargetReasonConnected": "его вход для изображения подключён к другому узлу",
             "imageSent": "Изображение отправлено в Workflow",
             "imageSendFailed": "Не удалось отправить изображение в Workflow: {message}",
             "imageSending": "Отправка изображения в Workflow...",
@@ -2981,6 +3016,39 @@
             "shown": "Показано {time}",
             "dismissed": "Закрыто {time}",
             "active": "Активно"
+        }
+    },
+    "extension": {
+        "title": "LM Civitai Extension",
+        "headline": "Используйте LoRA Manager прямо на CivitAI",
+        "description": "Используйте локальную библиотеку и workflow загрузки на CivitAI и CivArchive.",
+        "shortDescription": "Проверяйте состояние локальной библиотеки и загружайте модели, рецепты и workflow с CivitAI одним щелчком.",
+        "features": {
+            "libraryStatus": "Сразу видно, какие модели и версии уже есть в вашей локальной библиотеке.",
+            "oneClickDownloads": "Загружайте модели, рецепты, workflow и необходимые компоненты одним щелчком.",
+            "downloadQueue": "Управляйте параллельными загрузками и очередью загрузок, не покидая CivitAI."
+        },
+        "status": {
+            "optional": "Необязательное расширение",
+            "checking": "Проверка...",
+            "notDetected": "Не обнаружено",
+            "connected": "Подключено",
+            "connectedVersion": "Подключено · v{version}",
+            "licenseInactive": "Установлено · лицензия Supporter не активирована",
+            "updateRequired": "Требуется обновление расширения"
+        },
+        "actions": {
+            "learnMore": "Подробнее",
+            "installChrome": "Установить для Chrome",
+            "installFirefox": "Установить для Firefox",
+            "guide": "Руководство пользователя",
+            "supporter": "Варианты поддержки"
+        },
+        "trialNote": "Это необязательное расширение включает 7-дневную пробную версию со всеми функциями. Для дальнейшего использования требуется действующая лицензия Supporter. Основные функции LoRA Manager не требуют расширения.",
+        "support": {
+            "title": "Поддержите разработку и разблокируйте LM Civitai Extension",
+            "description": "Пользователи, поддерживающие проект, получают лицензию на расширение в знак благодарности. Все функции можно бесплатно опробовать в течение 7 дней; основные функции LoRA Manager остаются без изменений.",
+            "action": "Узнать больше и установить"
         }
     },
     "support": {
@@ -3475,6 +3543,10 @@
             "refreshNow": "Обновить сейчас",
             "refreshingIn": "Обновление через",
             "seconds": "секунд"
+        },
+        "civitaiExtension": {
+            "title": "Используйте LoRA Manager на CivitAI",
+            "content": "Смотрите, какие модели у вас уже есть, и загружайте модели, рецепты и workflow одним щелчком с помощью LM Civitai Extension."
         },
         "communitySupport": {
             "title": "Поддержите развитие LoRA Manager ❤️",

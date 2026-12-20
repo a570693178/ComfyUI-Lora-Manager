@@ -108,6 +108,35 @@ class ModelSamplingPresetLM:
         except Exception as exc:
             logger.debug("Unable to mirror sampling preset values to the UI: %s", exc)
 
+    @staticmethod
+    def _installed_value(
+        value: Any, fallback: Any, options: Any, label: str
+    ) -> tuple[Any, str]:
+        """Pick a value that exists in this install, preferring the widget one.
+
+        A missing name whose last path segment is installed is a category alias
+        (RES4LYF exposes ``multistep/res_3m`` while its native registration is
+        ``res_3m``), so resolve it before falling back to the widget value.
+        """
+
+        installed = list(options or ())
+        if value in installed:
+            return value, ""
+        alias = (
+            value.rsplit("/", 1)[-1]
+            if isinstance(value, str) and "/" in value
+            else ""
+        )
+        if alias and alias in installed:
+            return (
+                alias,
+                f"{label} '{value}' is not installed; using '{alias}' (category alias)",
+            )
+        if fallback in installed:
+            return fallback, f"{label} '{value}' is not installed; using '{fallback}'"
+        replacement = installed[0] if installed else fallback
+        return replacement, f"{label} '{value}' is not installed; using '{replacement}'"
+
     def get_sampling_params(
         self,
         model: Any,
@@ -172,12 +201,18 @@ class ModelSamplingPresetLM:
 
         import comfy.samplers  # pyright: ignore[reportMissingImports]
 
-        if values["sampler"] not in comfy.samplers.KSampler.SAMPLERS:
-            warnings.append(f"Sampler '{values['sampler']}' is not installed; using widget value")
-            values["sampler"] = fallback["sampler"]
-        if values["scheduler"] not in comfy.samplers.KSampler.SCHEDULERS:
-            warnings.append(f"Scheduler '{values['scheduler']}' is not installed; using widget value")
-            values["scheduler"] = fallback["scheduler"]
+        samplers = list(getattr(comfy.samplers.KSampler, "SAMPLERS", ()))
+        schedulers = list(getattr(comfy.samplers.KSampler, "SCHEDULERS", ()))
+        values["sampler"], sampler_note = self._installed_value(
+            values["sampler"], fallback["sampler"], samplers, "Sampler"
+        )
+        if sampler_note:
+            warnings.append(sampler_note)
+        values["scheduler"], scheduler_note = self._installed_value(
+            values["scheduler"], fallback["scheduler"], schedulers, "Scheduler"
+        )
+        if scheduler_note:
+            warnings.append(scheduler_note)
 
         output = (
             int(values["steps"]),

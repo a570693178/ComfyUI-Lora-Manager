@@ -1,4 +1,5 @@
 import { state } from '../state/index.js';
+import { stripTodoPlaceholders } from './todoPlaceholders.js';
 
 /**
  * Internationalization (i18n) system for LoRA Manager
@@ -26,7 +27,8 @@ class I18nManager {
             'ko': { name: 'Korean', nativeName: '한국어' },
             'fr': { name: 'French', nativeName: 'Français' },
             'es': { name: 'Spanish', nativeName: 'Español' },
-            'he': { name: 'Hebrew', nativeName: 'עברית' }
+            'he': { name: 'Hebrew', nativeName: 'עברית' },
+            'ar': { name: 'Arabic', nativeName: 'العربية' }
         };
         
         this.currentLocale = this.getLanguageFromSettings();
@@ -57,7 +59,7 @@ class I18nManager {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             
-            const translations = await response.json();
+            const translations = stripTodoPlaceholders(await response.json());
             this.locales[normalizedLocale] = translations;
             this.loadedLocales.add(normalizedLocale);
             

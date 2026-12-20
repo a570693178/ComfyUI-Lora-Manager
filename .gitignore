@@ -5,6 +5,7 @@ settings.json
 settings.json.*
 # ...but the shipped template stays tracked
 !settings.json.example
+!locales/*/settings.json
 path_mappings.yaml
 output/*
 py/run_test.py

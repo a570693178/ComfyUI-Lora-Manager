@@ -26,6 +26,8 @@ SUPPORTED_SORT_MODES = [
     ('usage', 'desc'),
     ('versions_count', 'asc'),
     ('versions_count', 'desc'),
+    ('tag_order', 'asc'),
+    ('tag_order', 'desc'),
 ]
 # Is this in use?
 
@@ -63,6 +65,64 @@ def sort_by_published_at(
     return [item for _, item in dated] + undated
 
 
+def sort_by_tag_order(
+    data: List[Dict[str, Any]],
+    order: str,
+    configured_tags: Any,
+    display_name: Callable[[Dict[str, Any]], str],
+) -> List[Dict[str, Any]]:
+    if isinstance(configured_tags, str):
+        candidates = configured_tags.replace("\n", ",").split(",")
+    elif isinstance(configured_tags, (list, tuple)):
+        candidates = configured_tags
+    else:
+        candidates = []
+
+    ordered_tags = []
+    seen = set()
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        tag = candidate.strip()
+        normalized = tag.lower()
+        if tag and normalized not in seen:
+            seen.add(normalized)
+            ordered_tags.append(tag)
+
+    ranks = {tag.lower(): index for index, tag in enumerate(ordered_tags)}
+    buckets: List[List[Dict[str, Any]]] = [[] for _ in ordered_tags]
+    unmatched = []
+    for item in data:
+        raw_tags = item.get("tags")
+        if not isinstance(raw_tags, (list, tuple, set)):
+            raw_tags = []
+        item_tags = {
+            tag.strip().lower()
+            for tag in raw_tags
+            if isinstance(tag, str) and tag.strip()
+        }
+        matching_ranks = [ranks[tag] for tag in item_tags if tag in ranks]
+        if matching_ranks:
+            buckets[min(matching_ranks)].append(item)
+        else:
+            unmatched.append(item)
+
+    if order == "desc":
+        buckets.reverse()
+
+    def tie_key(item: Dict[str, Any]) -> Tuple[str, str]:
+        return (
+            display_name(item).lower(),
+            str(item.get("file_path") or "").lower(),
+        )
+
+    result = []
+    for bucket in buckets:
+        result.extend(natsorted(bucket, key=tie_key))
+    result.extend(natsorted(unmatched, key=tie_key))
+    return result
+
+
 @dataclass
 class ModelCache:
     """Cache structure for model data with extensible sorting."""
@@ -76,6 +136,11 @@ class ModelCache:
     all_folders: Optional[List[str]] = None
     version_index: Dict[int, Dict[str, Any]] = field(default_factory=dict)
     model_id_index: Dict[int, List[Dict[str, Any]]] = field(default_factory=dict)
+    path_index: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    _path_index_source: Optional[List[Dict[str, Any]]] = field(
+        init=False, repr=False, default=None
+    )
+    _path_index_size: int = field(init=False, repr=False, default=0)
     # Multi-valued companion to version_index: every local file entry of a
     # CivitAI model version, so versions with several downloaded files stay
     # consistent (#1058).
@@ -158,18 +223,47 @@ class ModelCache:
                 return None
         return None
 
+    def rebuild_path_index(self) -> None:
+        self.path_index = {}
+        for item in self.raw_data:
+            if isinstance(item, dict) and item.get("file_path"):
+                self.path_index.setdefault(item["file_path"], item)
+        self._path_index_source = self.raw_data
+        self._path_index_size = len(self.raw_data)
+
+    def _ensure_path_index(self) -> None:
+        if self._path_index_source is not self.raw_data or self._path_index_size != len(self.raw_data):
+            self.rebuild_path_index()
+
+    def get_entry_by_path(self, file_path: str) -> Optional[Dict[str, Any]]:
+        self._ensure_path_index()
+        return self.path_index.get(file_path)
+
+    def add_to_path_index(self, item: Dict[str, Any]) -> None:
+        self._ensure_path_index()
+        file_path = item.get("file_path")
+        if file_path:
+            self.path_index.setdefault(file_path, item)
+
+    def remove_from_path_index(self, file_path: str, item: Dict[str, Any]) -> None:
+        self._ensure_path_index()
+        if self.path_index.get(file_path) is item:
+            self.path_index.pop(file_path, None)
+
     def rebuild_version_index(self) -> None:
-        """Rebuild the version and model indexes from the current raw data."""
+        """Rebuild path, version and model indexes from the current raw data."""
 
         self.version_index = {}
         self.model_id_index = {}
         self.version_files_index = {}
+        self.rebuild_path_index()
         for item in self.raw_data:
             self.add_to_version_index(item)
 
     def add_to_version_index(self, item: Dict[str, Any]) -> None:
-        """Register a cache item in the version/model indexes if possible."""
+        """Register a cache item in the path/version/model indexes."""
 
+        self.add_to_path_index(item)
         self._normalize_item(item)
         civitai_data = item.get('civitai') if isinstance(item, dict) else None
         if not isinstance(civitai_data, dict):
@@ -209,8 +303,11 @@ class ModelCache:
             versions.append(descriptor)
 
     def remove_from_version_index(self, item: Dict[str, Any]) -> None:
-        """Remove a cache item from the version/model indexes if present."""
+        """Remove a cache item from the path/version/model indexes."""
 
+        file_path = item.get("file_path")
+        if file_path:
+            self.remove_from_path_index(file_path, item)
         self._normalize_item(item)
         civitai_data = item.get('civitai') if isinstance(item, dict) else None
         if not isinstance(civitai_data, dict):

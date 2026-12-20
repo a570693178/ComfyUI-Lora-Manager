@@ -435,6 +435,58 @@ describe('LoRA info card', () => {
     card.close();
   });
 
+  it('anchors to the clicked row when App mode hides the canvas (App mode)', async () => {
+    const container = document.createElement('div');
+    container.id = 'graph-canvas-container';
+    container.style.display = 'none';
+    document.body.appendChild(container);
+    appMock.canvas = { ds: { scale: 0.4 } };
+
+    const anchor = makeAnchor();
+    const nodeElement = anchor.closest('[data-node-id]');
+    nodeElement.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0,
+    });
+    anchor.getBoundingClientRect = () => ({
+      left: 100, top: 80, right: 200, bottom: 120, width: 100, height: 40,
+    });
+
+    const { LoraInfoCard, getInfoCardCanvasScale } = await import(INFO_CARD_MODULE);
+    // App mode re-hosts the widget outside the canvas transform, so the card
+    // must render at its normal size instead of following the canvas zoom.
+    expect(getInfoCardCanvasScale(appMock.canvas)).toBe(1);
+
+    const card = new LoraInfoCard({
+      node: { id: 1 },
+      widget: makeWidget(),
+      loraName: 'astral',
+      anchorElement: anchor,
+    }).open();
+
+    expect(card.anchorRect()).toEqual(expect.objectContaining({ left: 100, top: 80 }));
+    expect(card.panel.getRect()).toMatchObject({ left: 210, top: 80 });
+    card.close();
+  });
+
+  it('keeps the card open when App mode cannot resolve a visible anchor', async () => {
+    const container = document.createElement('div');
+    container.id = 'graph-canvas-container';
+    container.style.display = 'none';
+    document.body.appendChild(container);
+    appMock.canvas = { ds: { scale: 0.4 } };
+
+    const { LoraInfoCard } = await import(INFO_CARD_MODULE);
+    const card = new LoraInfoCard({
+      node: { id: 7 },
+      widget: makeWidget(),
+      loraName: 'astral',
+    }).open();
+
+    expect(card.panel.isOpen()).toBe(true);
+    expect(card.anchorRect()).toBeNull();
+    card.close();
+  });
+
   it('renders trigger words as copy buttons without a Send to prompt action', async () => {
     const { LoraInfoCard } = await import(INFO_CARD_MODULE);
     const card = new LoraInfoCard({
@@ -1000,5 +1052,60 @@ describe('LoRA info card capability tabs', () => {
 
     expect(card.supportsCurve()).toBe(true);
     expect(card.supportsBlockWeights()).toBe(true);
+  });
+
+  it('drags the selected stage strength through the hook info card', async () => {
+    const { LoraInfoCard } = await import(INFO_CARD_MODULE);
+    const widget = makeWidget({
+      stages: { enabled: true, points: [[0, 0.0], [0.5, 1.0]] },
+    });
+    const card = new LoraInfoCard({
+      node: { id: 1, comfyClass: 'Create Hook LoRA (LoraManager)' },
+      widget,
+      loraName: 'astral',
+      anchorElement: makeAnchor(),
+    });
+    card.open();
+    await card.loadDetails();
+    card.setActiveTab('stages');
+    const strengthRow = [...card.tabContent.querySelectorAll('.lm-curve-editor__field')]
+      .find((row) => row.querySelector('.lm-curve-editor__field-label')?.textContent === 'Strength');
+
+    strengthRow.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, button: 0, clientX: 100, pointerId: 51,
+    }));
+    strengthRow.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: 150, pointerId: 51,
+    }));
+    expect(widget.value[0].stages.points[0][1]).toBe(0.05);
+    strengthRow.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles: true, clientX: 150, pointerId: 51,
+    }));
+    expect(widget.callback).toHaveBeenCalled();
+    card.close();
+  });
+
+  it('shows a stage tab and no curve tab for the native hook node', async () => {
+    const { LoraInfoCard } = await import(INFO_CARD_MODULE);
+    const card = new LoraInfoCard({
+      node: { id: 1, comfyClass: 'Create Hook LoRA (LoraManager)' },
+      widget: makeWidget({
+        stages: { enabled: true, points: [[0, 0.0], [0.5, 1.0]] },
+      }),
+      loraName: 'astral',
+      anchorElement: makeAnchor(),
+    });
+
+    expect(card.supportsStages()).toBe(true);
+    expect(card.supportsCurve()).toBe(false);
+    card.open();
+    await card.loadDetails();
+    expect(card.tabButtons.stages).toBeDefined();
+    expect(card.tabButtons.curve).toBeUndefined();
+
+    card.setActiveTab('stages');
+    expect(card.tabContent.querySelectorAll('.lm-curve-editor__field')).toHaveLength(2);
+    expect(card.tabContent.querySelector('.lm-stage-editor__preview')).not.toBeNull();
+    card.close();
   });
 });
