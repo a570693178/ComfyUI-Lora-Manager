@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import numpy as np
 import piexif  # pyright: ignore[reportMissingTypeStubs]
+import pytest
 from PIL import Image
 
 from py.services.service_registry import ServiceRegistry
@@ -876,6 +877,34 @@ class TestParameterDefaultConsistency:
         assert process_defaults[-1] is False
 
 
+def test_widget_order_matches_saved_workflows():
+    """Workflows store widget values by position, so this order must not change.
+
+    Append new widgets at the end. Anything else also needs an entry in
+    LEGACY_WIDGET_ORDER in web/comfyui/save_image_extra_output.js.
+    """
+    inputs = SaveImageLM.INPUT_TYPES()
+    order = [
+        name
+        for section in ("required", "optional")
+        for name, spec in inputs[section].items()
+        if isinstance(spec[0], (list, tuple)) or spec[0] in ("STRING", "INT", "FLOAT", "BOOLEAN")
+    ]
+    assert order == [
+        "filename_prefix",
+        "file_format",
+        "lossless_webp",
+        "quality",
+        "webp_method",
+        "jpeg_subsampling",
+        "embed_workflow",
+        "save_with_metadata",
+        "add_loras_to_prompt",
+        "add_counter_to_filename",
+        "save_as_recipe",
+    ]
+
+
 def test_png_does_not_pass_webp_method_or_jpeg_subsampling(monkeypatch, tmp_path):
     _configure_save_paths(monkeypatch, tmp_path)
     _configure_metadata(monkeypatch, {"prompt": "test", "seed": 1})
@@ -929,3 +958,18 @@ def test_build_recipe_checkpoint_sub_type_fallbacks():
         )
         assert entry["type"] == "checkpoint"
         assert entry["sub_type"] == expected
+
+
+@pytest.mark.parametrize(
+    ("pattern", "loras", "expected"),
+    [
+        ("%loras%", "<lora:ink:0.7> <lora:film grain:1.0>", "ink+film grain"),
+        ("%loras%", "<lora:styles/ink:0.7> <lora:ink:0.3>", "ink"),
+        ("%loras:5%", "<lora:ink:0.7> <lora:film:1.0>", "ink+f"),
+        ("x_%loras%", "", "x_"),
+        ("x_%loras%", None, "x_"),
+    ],
+)
+def test_format_filename_loras_token(monkeypatch, pattern, loras, expected):
+    monkeypatch.setattr("folder_paths.get_output_directory", lambda: "", raising=False)
+    assert SaveImageLM().format_filename(pattern, {"loras": loras}) == expected
