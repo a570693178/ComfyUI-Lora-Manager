@@ -20,6 +20,7 @@ class RouteDefinition:
 ROUTE_DEFINITIONS: tuple[RouteDefinition, ...] = (
     RouteDefinition("GET", "/loras/recipes", "render_page"),
     RouteDefinition("GET", "/api/lm/recipes", "list_recipes"),
+    RouteDefinition("GET", "/api/lm/recipes/list-paths", "list_recipe_paths"),
     RouteDefinition("GET", "/api/lm/recipe/{recipe_id}", "get_recipe"),
     RouteDefinition("GET", "/api/lm/recipes/import-remote", "import_remote_recipe"),
     RouteDefinition("POST", "/api/lm/recipes/analyze-image", "analyze_uploaded_image"),
@@ -35,6 +36,8 @@ ROUTE_DEFINITIONS: tuple[RouteDefinition, ...] = (
     RouteDefinition("GET", "/api/lm/recipes/folders", "get_folders"),
     RouteDefinition("GET", "/api/lm/recipes/folder-tree", "get_folder_tree"),
     RouteDefinition("POST", "/api/lm/recipes/rename-folder", "rename_folder"),
+    RouteDefinition("POST", "/api/lm/recipes/delete-folder", "delete_folder"),
+    RouteDefinition("POST", "/api/lm/recipes/forget-folder", "forget_folder"),
     RouteDefinition(
         "GET", "/api/lm/recipes/unified-folder-tree", "get_unified_folder_tree"
     ),

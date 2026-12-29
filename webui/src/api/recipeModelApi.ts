@@ -1,5 +1,6 @@
-import { http } from './http'
+import { ApiError, http } from './http'
 import type { ModelApi } from './modelApi'
+import type { DeleteFolderResultDto } from './lora'
 import type {
   FolderIndexNode,
   FolderIndexResponse,
@@ -89,6 +90,28 @@ async function bulkDeleteRecipes(filePaths: string[]): Promise<Awaited<ReturnTyp
 }
 
 export function createRecipeModelApiOverrides(): Partial<ModelApi> {
+  function buildRecipeListQuery(params: Parameters<ModelApi['list']>[0]): URLSearchParams {
+    const query = new URLSearchParams()
+    const page = Math.max(1, Number(params.page || 1))
+    const pageSize = Math.max(1, Number(params.page_size || 100))
+    query.set('page', String(page))
+    query.set('page_size', String(pageSize))
+    query.set('sort_by', String(params.sort_by || 'date:desc'))
+    query.set('recursive', String(params.recursive !== false))
+    if (params.search && params.search.trim()) {
+      query.set('search', params.search.trim())
+      if (params.search_tags !== undefined) query.set('search_tags', String(params.search_tags))
+    }
+    if (params.folder && params.folder.trim()) query.set('folder', params.folder.trim())
+    if (params.favorites_only) query.set('favorite', 'true')
+    if (params.base_model?.length) query.set('base_models', params.base_model.join(','))
+    for (const tag of params.tag_include || []) if (tag) query.append('tag_include', tag)
+    for (const tag of params.tag_exclude || []) if (tag) query.append('tag_exclude', tag)
+    if (params.lora_availability?.length) query.set('lora_availability', params.lora_availability.join(','))
+    if (params.has_workflow) query.set('has_workflow', 'true')
+    return query
+  }
+
   async function fetchFolderTreeData() {
     const data = await http.get<{ success?: boolean; tree?: Record<string, unknown>; folder_counts?: Record<string, number> }>(
       '/api/lm/recipes/folder-tree',
@@ -108,24 +131,9 @@ export function createRecipeModelApiOverrides(): Partial<ModelApi> {
     modelType: 'recipe',
 
     list: async (params, signal) => {
-      const query = new URLSearchParams()
-      const page = Math.max(1, Number(params.page || 1))
-      const pageSize = Math.max(1, Number(params.page_size || 100))
-      query.set('page', String(page))
-      query.set('page_size', String(pageSize))
-      query.set('sort_by', String(params.sort_by || 'date:desc'))
-      query.set('recursive', String(params.recursive !== false))
-      if (params.search && params.search.trim()) {
-        query.set('search', params.search.trim())
-        if (params.search_tags !== undefined) query.set('search_tags', String(params.search_tags))
-      }
-      if (params.folder && params.folder.trim()) query.set('folder', params.folder.trim())
-      if (params.favorites_only) query.set('favorite', 'true')
-      if (params.base_model?.length) query.set('base_models', params.base_model.join(','))
-      for (const tag of params.tag_include || []) if (tag) query.append('tag_include', tag)
-      for (const tag of params.tag_exclude || []) if (tag) query.append('tag_exclude', tag)
-      if (params.lora_availability?.length) query.set('lora_availability', params.lora_availability.join(','))
-      if (params.has_workflow) query.set('has_workflow', 'true')
+      const query = buildRecipeListQuery(params)
+      const page = Number(query.get('page') || 1)
+      const pageSize = Number(query.get('page_size') || 100)
 
       const data = await http.get<{
         items?: RecipeSummary[]
@@ -143,6 +151,20 @@ export function createRecipeModelApiOverrides(): Partial<ModelApi> {
         page_size: Number(data?.page_size || pageSize),
         total_pages: Number(data?.total_pages || 1),
       } satisfies ModelListResponse
+    },
+
+    listPaths: async (params, signal) => {
+      const data = await http.get<{ paths?: unknown; total?: unknown }>('/api/lm/recipes/list-paths', {
+        query: buildRecipeListQuery(params),
+        signal,
+      })
+      const paths = Array.isArray(data?.paths)
+        ? data.paths.filter((id): id is string => typeof id === 'string' && Boolean(id))
+        : []
+      return {
+        paths,
+        total: typeof data?.total === 'number' ? data.total : paths.length,
+      }
     },
 
     folderIndex: async (): Promise<FolderIndexResponse> => {
@@ -283,6 +305,34 @@ export function createRecipeModelApiOverrides(): Partial<ModelApi> {
         folder: res.folder,
         previous_folder: res.previous_folder,
         folder_path: res.folder_path,
+      }
+    },
+
+    deleteFolder: async (folderPath, dryRun) => {
+      try {
+        return await http.post<DeleteFolderResultDto>('/api/lm/recipes/delete-folder', {
+          body: { folder_path: folderPath, dry_run: dryRun },
+        })
+      } catch (err) {
+        // The dialog renders structured refusals (not_empty / missing / protected).
+        if (err instanceof ApiError && err.body && typeof err.body === 'object') {
+          return err.body as DeleteFolderResultDto
+        }
+        throw err
+      }
+    },
+
+    forgetFolder: async (relFolder) => {
+      try {
+        return await http.post<{ success?: boolean; code?: string; error?: string; folder?: string }>(
+          '/api/lm/recipes/forget-folder',
+          { body: { folder: relFolder } },
+        )
+      } catch (err) {
+        if (err instanceof ApiError && err.body && typeof err.body === 'object') {
+          return err.body as { success?: boolean; code?: string; error?: string; folder?: string }
+        }
+        throw err
       }
     },
 

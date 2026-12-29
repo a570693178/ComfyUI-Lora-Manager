@@ -122,6 +122,10 @@ async function mountSettings(initial: Record<string, unknown> = {}) {
     setup() {
       return () => [
         h(AppSettingsDialog, { open: true }),
+        h(HelpDialog, {
+          open: ui.helpDialogOpen,
+          onClose: () => ui.closeHelp(),
+        }),
         h(AppUpdateDialog, {
           open: appUpdate.dialogOpen,
           onClose: () => appUpdate.closeDialog(),
@@ -619,7 +623,7 @@ describe('Updater nightly display regressions', () => {
     await flushPromises()
   }
 
-  it('shows nightly status against main and disables Update now when up to date', async () => {
+  it('shows nightly status against main and hides changelog when up to date', async () => {
     vi.mocked(checkAppUpdates).mockResolvedValue({
       ...nightlyBase,
       latest_version: 'main-8888888',
@@ -633,14 +637,32 @@ describe('Updater nightly display regressions', () => {
     expect(q('app-update-commit').textContent).toContain('2026-07-27')
     expect(exists('app-update-uptodate-badge')).toBe(true)
     expect(q<HTMLButtonElement>('app-update-now').disabled).toBe(true)
-
-    const notes = q('app-update-changelog')
-    expect(notes.textContent).toContain('Latest main')
-    expect(notes.textContent).toContain('latest commit')
-    expect(notes.textContent).not.toContain('Feature A')
+    // Never repeat the tip commit (often a bundle rebuild) as release notes.
+    expect(exists('app-update-changelog')).toBe(false)
+    expect(exists('app-update-github-link')).toBe(false)
   })
 
-  it('reports commits behind main and enables Update now when nightly is behind', async () => {
+  it('treats a local-ahead nightly checkout as up to date without a changelog', async () => {
+    vi.mocked(checkAppUpdates).mockResolvedValue({
+      ...nightlyBase,
+      latest_version: 'main-ee03f66',
+      update_available: false,
+      behind_by: 0,
+      commit_date: '2026-12-28',
+      changelog: [],
+      git_info: { branch: 'main', short_hash: '79f7eec', commit_date: '2026-12-28' },
+    } as unknown as Awaited<ReturnType<typeof checkAppUpdates>>)
+    await openUpdateDialog({ update_channel: 'nightly' })
+
+    expect(q('app-update-latest-version').textContent).toBe('Up to date (ee03f66 · 2026-12-28)')
+    expect(exists('app-update-uptodate-badge')).toBe(true)
+    expect(exists('app-update-available-badge')).toBe(false)
+    expect(q<HTMLButtonElement>('app-update-now').disabled).toBe(true)
+    expect(exists('app-update-changelog')).toBe(false)
+    expect(q('app-update-commit').textContent).toContain('79f7eec')
+  })
+
+  it('reports commits behind main with compare link and enables Update now', async () => {
     vi.mocked(checkAppUpdates).mockResolvedValue({
       ...nightlyBase,
       latest_version: 'main-9999999',
@@ -654,6 +676,40 @@ describe('Updater nightly display regressions', () => {
     expect(q('app-update-latest-version').textContent).toBe('3 commits behind main (9999999 · 2026-07-29)')
     expect(exists('app-update-available-badge')).toBe(true)
     expect(q<HTMLButtonElement>('app-update-now').disabled).toBe(false)
+    expect(q('app-update-changelog').textContent).toContain('commit one')
+    expect(q('app-update-changelog').textContent).not.toContain('Feature A')
+    const link = q<HTMLAnchorElement>('app-update-github-link')
+    expect(link.href).toBe('https://github.com/willmiao/ComfyUI-Lora-Manager/compare/8888888...9999999')
+  })
+
+  it('hides the changelog when every pending nightly commit is an artifact rebuild', async () => {
+    vi.mocked(checkAppUpdates).mockResolvedValue({
+      ...nightlyBase,
+      latest_version: 'main-9999999',
+      update_available: true,
+      behind_by: 1,
+      commit_date: '2026-07-29',
+      changelog: [],
+    } as unknown as Awaited<ReturnType<typeof checkAppUpdates>>)
+    await openUpdateDialog({ update_channel: 'nightly' })
+
+    expect(exists('app-update-available-badge')).toBe(true)
+    expect(exists('app-update-changelog')).toBe(false)
+  })
+
+  it('falls back to stable release notes when nightly commit delta is unavailable', async () => {
+    vi.mocked(checkAppUpdates).mockResolvedValue({
+      ...nightlyBase,
+      latest_version: 'main-9999999',
+      update_available: true,
+      behind_by: 0,
+      changelog: [],
+    } as unknown as Awaited<ReturnType<typeof checkAppUpdates>>)
+    await openUpdateDialog({ update_channel: 'nightly' })
+
+    expect(q('app-update-changelog').textContent).toContain('Feature A')
+    const link = q<HTMLAnchorElement>('app-update-github-link')
+    expect(link.href).toBe('https://github.com/willmiao/ComfyUI-Lora-Manager/commits/main')
   })
 
   it('disables Update now when a check reports no update available', async () => {
