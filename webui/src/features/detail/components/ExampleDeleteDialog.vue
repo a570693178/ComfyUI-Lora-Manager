@@ -4,7 +4,7 @@ import { LoaderCircle, Trash2 } from '@lucide/vue'
 import { t } from '@/i18n'
 
 /**
- * Confirmation dialog for deleting a custom example image.
+ * Confirmation dialog for deleting a custom or archived historical example image.
  *
  * Teleported above the detail sheet. The overlay and dialog stop pointerdown
  * propagation so the surrounding Reka dialog does not treat presses as an
@@ -21,11 +21,13 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     exampleName?: string
+    archived?: boolean
     busy?: boolean
     error?: string | null
   }>(),
   {
     exampleName: '',
+    archived: false,
     busy: false,
     error: null,
   },
@@ -203,14 +205,14 @@ onBeforeUnmount(() => {
             class="grid size-10 shrink-0 place-items-center rounded-xl border border-danger/40 bg-danger/10 text-danger"
             aria-hidden="true"
           >
-            <Trash2 :size="18" :stroke-width="1.7" />
+            <Trash2 :size="20" :stroke-width="1.8" />
           </span>
           <h2
             id="example-delete-title"
             class="lm-t-h2 font-semibold tracking-[-0.01em] text-ink-strong"
             data-testid="example-delete-title"
           >
-            {{ t('webui.detail.deleteTitle', {}) }}
+            {{ props.archived ? t('webui.detail.deleteArchivedTitle', {}) : t('webui.detail.deleteTitle', {}) }}
           </h2>
         </div>
         <p
@@ -257,8 +259,8 @@ onBeforeUnmount(() => {
           >
             <LoaderCircle
               v-if="busy"
-              :size="13"
-              :stroke-width="1.9"
+              :size="14"
+              :stroke-width="1.8"
               class="animate-spin"
               aria-hidden="true"
             />

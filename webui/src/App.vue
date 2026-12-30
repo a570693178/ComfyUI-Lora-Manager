@@ -20,6 +20,7 @@ import { fetchSettings } from '@/api/lora'
 import {
   handleAgentProgressMessage,
   isLlmConfiguredSettings,
+  registerAgentRetryFallback,
   startAgentEnrichRun,
 } from '@/features/library/agentEnrichRunner'
 import { downloadWizardState, batchSummaryState } from '@/features/download/downloadUiState'
@@ -43,6 +44,7 @@ const FilenameTemplateDialog = defineAsyncComponent(
 const AppSettingsDialog = defineAsyncComponent(() => import('@/components/AppSettingsDialog.vue'))
 const HelpDialog = defineAsyncComponent(() => import('@/components/settings/HelpDialog.vue'))
 const DoctorPanelDialog = defineAsyncComponent(() => import('@/components/settings/DoctorPanelDialog.vue'))
+const LogsDialog = defineAsyncComponent(() => import('@/components/LogsDialog.vue'))
 const AppUpdateDialog = defineAsyncComponent(() => import('@/components/settings/AppUpdateDialog.vue'))
 const SupportDialog = defineAsyncComponent(() => import('@/components/support/SupportDialog.vue'))
 const ExtensionDialog = defineAsyncComponent(() => import('@/components/support/ExtensionDialog.vue'))
@@ -67,9 +69,15 @@ import StartupDeferredPrompt from '@/features/startup/components/StartupDeferred
 import { migrateLegacySidebarPrefs, useSidebarStore } from '@/stores/sidebar'
 import { useSelectionStore } from '@/stores/selection'
 import { apiPrefixForModelType } from '@/features/library/modelLibraryProfile'
-import { useTaskStore, type TaskEntry } from '@/stores/tasks'
+import { useTaskStore } from '@/stores/tasks'
 import { cancelCurrentLoraTask, pauseExampleImagesSync, resumeExampleImagesSync, stopExampleImagesSync } from '@/api/lora'
-import { FetchProgressHub, classifyFetchProgress, isModelsChangedMessage } from '@/lib/wsProgress'
+import {
+  FetchProgressHub,
+  classifyFetchProgress,
+  isModelsChangedMessage,
+  shouldIgnoreReplayedProgress,
+} from '@/lib/wsProgress'
+import { mergeProgressTask } from '@/lib/taskProgressMerge'
 import { installNativeSelectionGuard } from '@/lib/nativeSelection'
 import { runtime } from '@/runtime/adapter'
 
@@ -78,6 +86,7 @@ const ui = useUiStore()
 const settingsDialogMounted = useEverTrue(computed(() => ui.settingsDialogOpen))
 const helpDialogMounted = useEverTrue(computed(() => ui.helpDialogOpen))
 const doctorDialogMounted = useEverTrue(computed(() => ui.doctorDialogOpen))
+const logsDialogMounted = useEverTrue(computed(() => ui.logsDialogOpen))
 const supportDialogMounted = useEverTrue(computed(() => ui.supportDialogOpen))
 const extensionDialogMounted = useEverTrue(computed(() => ui.extensionDialogOpen))
 const appUpdate = useAppUpdateStore()
@@ -90,6 +99,8 @@ const fetchReportStore = useFetchReportStore()
 const agentSetupDialogMounted = useEverTrue(computed(() => agentStore.setupDialogOpen))
 const fetchSummaryModalMounted = useEverTrue(computed(() => fetchReportStore.modalOpen))
 const toast = useToastStore()
+const agentTaskDeps = { tasks, toasts: toast, queryClient }
+registerAgentRetryFallback(tasks, agentTaskDeps)
 
 function onOrganizerOpenSettings(): void {
   ui.filenameOrganizerOpen = false
@@ -116,7 +127,7 @@ async function onAgentSetupRecheck(): Promise<void> {
       const paths = [...agentStore.pendingPaths]
       agentStore.setupBusy = false
       agentStore.closeSetup()
-      await startAgentEnrichRun(paths, { tasks, toasts: toast, queryClient })
+      await startAgentEnrichRun(paths, agentTaskDeps)
     } else {
       agentStore.recheckFailed = true
     }
@@ -194,9 +205,7 @@ let hub: FetchProgressHub | null = null
 let unsubscribeHub: (() => void) | null = null
 let modelsChangedTimer: ReturnType<typeof setTimeout> | null = null
 let disposeSelectionGuard: (() => void) | null = null
-const registeredCancelIds = new Set<string>()
 const taskCancelPrefixes = new Map<string, string>()
-const registeredPauseIds = new Set<string>()
 
 onMounted(() => {
   ui.init()
@@ -209,7 +218,7 @@ onMounted(() => {
   unsubscribeHub = hub.onMessage((msg) => {
     if (banners.handleWsMessage(msg)) return
     if (msg && typeof msg === 'object' && (msg as Record<string, unknown>).type === 'agent_progress') {
-      handleAgentProgressMessage(msg, { tasks, toasts: toast, queryClient })
+      handleAgentProgressMessage(msg, agentTaskDeps)
       return
     }
     if (isModelsChangedMessage(msg)) {
@@ -226,6 +235,7 @@ onMounted(() => {
     const classified = classifyFetchProgress(msg)
     if (classified.kind === 'ignore') return
     const existing = tasks.items.find((item) => item.id === classified.taskId)
+    if (shouldIgnoreReplayedProgress(msg, classified, Boolean(existing))) return
     if (classified.kind === 'updates') {
       if (!existing || existing.kind !== 'updates') return
       if (existing.status !== 'running' && existing.status !== 'paused') return
@@ -251,18 +261,12 @@ onMounted(() => {
       classified.taskId,
       apiPrefixForModelType(msgModelType) || libraryApiPrefix.value || 'loras',
     )
-    const merged: TaskEntry = {
-      id: classified.taskId,
-      kind: defaultKind,
-      title: defaultTitle,
-      status: 'running',
-      createdAt: existing?.createdAt ?? Date.now(),
-      ...existing,
-      ...classified.patch,
-      ...(classified.taskId === 'ws-examples'
-        ? { canPause: (classified.patch.status ?? existing?.status) === 'running' || (classified.patch.status ?? existing?.status) === 'paused' }
-        : {}),
-    }
+    const merged = mergeProgressTask({
+      existing,
+      classified,
+      defaultKind,
+      defaultTitle,
+    })
     tasks.upsert(merged)
     if (classified.kind === 'metadata') {
       if (merged.status === 'running') {
@@ -283,8 +287,7 @@ onMounted(() => {
         }
       }
     }
-    if (!registeredCancelIds.has(merged.id)) {
-      registeredCancelIds.add(merged.id)
+    if (!tasks.hasCancelHandler(merged.id)) {
       tasks.registerCancelHandler(merged.id, async () => {
         try {
           if (merged.kind === 'examples') await stopExampleImagesSync()
@@ -295,8 +298,7 @@ onMounted(() => {
         tasks.patch(merged.id, { canCancel: false })
       })
     }
-    if (merged.id === 'ws-examples' && !registeredPauseIds.has(merged.id)) {
-      registeredPauseIds.add(merged.id)
+    if (merged.id === 'ws-examples' && !tasks.hasPauseHandler(merged.id)) {
       tasks.registerPauseHandler(merged.id, async () => {
         const current = tasks.items.find((item) => item.id === merged.id)
         try {
@@ -405,6 +407,7 @@ onBeforeUnmount(() => {
       @close="ui.closeDoctor()"
       @open-settings="onDoctorOpenSettings"
     />
+    <LogsDialog v-if="logsDialogMounted" :open="ui.logsDialogOpen" @close="ui.closeLogs()" />
     <SupportDialog v-if="supportDialogMounted" :open="ui.supportDialogOpen" @close="ui.closeSupport()" />
     <ExtensionDialog v-if="extensionDialogMounted" :open="ui.extensionDialogOpen" @close="ui.closeExtension()" />
     <AgentEnrichSetupDialog

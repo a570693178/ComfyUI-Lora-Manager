@@ -5,6 +5,7 @@ import { t } from '@/i18n'
 import { useUiStore } from '@/stores/ui'
 import { readStorage, writeStorage } from '@/runtime/theme'
 import { THEME_PRESETS, type ThemePresetId, type ThemePresetMeta } from '@/runtime/themePresets'
+import CustomAccentControl from './CustomAccentControl.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -20,7 +21,8 @@ const ui = useUiStore()
 const COLLAPSED_STORAGE_KEY = 'theme_chips_collapsed'
 const COMMON_PRESET_IDS: readonly ThemePresetId[] = ['default', 'nord', 'midnight', 'monokai', 'dracula']
 
-const collapsed = ref(!props.compact && readStorage(COLLAPSED_STORAGE_KEY) === '1')
+// Collapsed by default in Settings; only an explicit expand ('0') opens the full list.
+const collapsed = ref(!props.compact && readStorage(COLLAPSED_STORAGE_KEY) !== '0')
 
 const visiblePresets = computed<readonly ThemePresetMeta[]>(() => {
   if (props.compact || !collapsed.value) return THEME_PRESETS
@@ -34,6 +36,14 @@ const hiddenCount = computed(() => THEME_PRESETS.length - visiblePresets.value.l
 
 function paletteFor(preset: ThemePresetMeta) {
   return ui.resolvedTheme === 'dark' ? preset.dark : preset.light
+}
+
+function paletteSwatchStyle(preset: ThemePresetMeta) {
+  const palette = paletteFor(preset)
+  return {
+    background: `linear-gradient(90deg, ${palette.ground} 0 33.33%, ${palette.surface} 33.33% 66.66%, ${palette.accent} 66.66% 100%)`,
+    boxShadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.16)',
+  }
 }
 
 function setCollapsed(value: boolean): void {
@@ -84,11 +94,8 @@ function selectPreset(id: ThemePresetId): void {
         @click.stop="selectPreset(preset.id)"
       >
         <span
-          class="size-2 shrink-0 rounded-full"
-          :style="{
-            background: paletteFor(preset).accent,
-            boxShadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.14)',
-          }"
+          class="h-3.5 w-6 shrink-0 rounded-[4px]"
+          :style="paletteSwatchStyle(preset)"
           aria-hidden="true"
         />
         <span class="truncate">{{ t(preset.labelKey, {}) }}</span>
@@ -104,5 +111,7 @@ function selectPreset(id: ThemePresetId): void {
         @click.stop="setCollapsed(false)"
       >+{{ hiddenCount }}</button>
     </div>
+
+    <CustomAccentControl v-if="!compact" />
   </div>
 </template>

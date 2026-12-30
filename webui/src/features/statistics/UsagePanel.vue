@@ -120,7 +120,7 @@ function clearFilter(): void {
             @update:model-value="(v) => (sort = v as 'runs' | 'active_days')"
           />
           <label class="flex h-8 w-44 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 text-muted focus-within:border-accent-border">
-            <Search :size="13" aria-hidden="true" />
+            <Search :size="14" :stroke-width="1.8" aria-hidden="true" />
             <input
               v-model="searchInput"
               type="text"
@@ -154,7 +154,7 @@ function clearFilter(): void {
               </tr>
               <tr v-else-if="!items.length">
                 <td colspan="5" class="py-14 text-center">
-                  <p class="m-0 lm-t-base font-semibold text-ink">{{ t('webui.stats.noFilterResults', {}) }}</p>
+                  <p class="m-0 lm-t-base font-semibold text-ink" data-testid="usage-empty-title">{{ q ? t('webui.stats.noFilterResults', {}) : t('webui.stats.noData', {}) }}</p>
                   <button v-if="q" type="button" :class="ST_LINK_BTN" class="mt-2.5" @click="clearFilter">{{ t('webui.stats.clearFilter', {}) }}</button>
                 </td>
               </tr>
@@ -180,8 +180,8 @@ function clearFilter(): void {
           <div class="mt-auto flex items-center justify-between py-2">
             <span class="lm-t-label text-muted tabular-nums">{{ rangeText }}</span>
             <div v-if="total > PAGE_SIZE" class="flex items-center gap-1.5">
-              <button type="button" :class="ST_ICON_BTN" :disabled="!canPrev" :aria-label="t('webui.stats.prevPage', {})" @click="offset = Math.max(0, offset - PAGE_SIZE)"><ChevronLeft :size="14" /></button>
-              <button type="button" :class="ST_ICON_BTN" :disabled="!canNext" :aria-label="t('webui.stats.nextPage', {})" @click="offset += PAGE_SIZE"><ChevronRight :size="14" /></button>
+              <button type="button" :class="ST_ICON_BTN" :disabled="!canPrev" :aria-label="t('webui.stats.prevPage', {})" @click="offset = Math.max(0, offset - PAGE_SIZE)"><ChevronLeft :size="14" :stroke-width="1.8" /></button>
+              <button type="button" :class="ST_ICON_BTN" :disabled="!canNext" :aria-label="t('webui.stats.nextPage', {})" @click="offset += PAGE_SIZE"><ChevronRight :size="14" :stroke-width="1.8" /></button>
             </div>
           </div>
         </template>

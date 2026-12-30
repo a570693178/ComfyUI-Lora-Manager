@@ -25,7 +25,8 @@
             "retry": "Повторить",
             "previous": "Назад",
             "reset": "Сбросить",
-            "done": "Готово"
+            "done": "Готово",
+            "clear": "Очистить"
         },
         "status": {
             "loading": "Загрузка...",
@@ -198,18 +199,18 @@
         "footer": {
             "versionCount": "{count} версий",
             "viewAllVersions": "Показать все локальные версии",
+            "legacyFormat": "[TODO: Translate] Legacy format",
+            "legacyFormatHint": "[TODO: Translate] Legacy format: old non-zip PyTorch checkpoint. PyTorch 2.16 and newer refuse to load it with weights_only=True, which ComfyUI uses.",
             "quantManual": "Задано вручную — пересвязывание и повторное сканирование его не изменят",
             "quantResetAuto": "Сбросить на «Авто»"
         }
     },
     "globalContextMenu": {
         "downloadExampleImages": {
-            "label": "Загрузить примеры изображений",
             "missingPath": "Укажите место загрузки перед загрузкой примеров изображений.",
             "unavailable": "Загрузка примеров изображений пока недоступна. Попробуйте снова после полной загрузки страницы."
         },
         "checkModelUpdates": {
-            "label": "Проверить обновления",
             "loading": "Проверка обновлений для {type}...",
             "success": "Найдено {count} обновлений для {type}",
             "none": "Все {type} актуальны",
@@ -219,7 +220,6 @@
                 "newGate": "{count} версий стали платными"
             }
         },
-        "applyFilenameTemplate": "Применить шаблон имён файлов ко всем моделям",
         "cleanupExampleImages": {
             "label": "Очистить папки с примерами изображений",
             "success": "Перемещено {count} папок в папку удалённых",
@@ -319,6 +319,7 @@
             "tagSearchPlaceholder": "Поиск тегов...",
             "noTagMatches": "Нет тегов, соответствующих текущему поиску.",
             "autoTags": "Авто-теги",
+            "noBaseModelsAvailable": "Нет доступных базовых моделей.",
             "noBaseModelMatches": "Нет базовых моделей, соответствующих текущему поиску.",
             "clearAll": "Очистить все фильтры",
             "any": "Любой",
@@ -360,7 +361,12 @@
             "dark": "Тёмный",
             "auto": "Авто",
             "showAllPresets": "Показать все ({count})",
-            "showLessPresets": "Свернуть"
+            "showLessPresets": "Свернуть",
+            "customAccent": "Свой акцентный цвет",
+            "customAccentHint": "Переопределяет акцентный цвет текущего пресета темы и автоматически корректирует контраст.",
+            "customAccentPicker": "Выбрать свой акцентный цвет",
+            "customAccentReset": "Сбросить",
+            "customAccentSeed": "Свой акцентный цвет {color}"
         },
         "actions": {
             "checkUpdates": "Проверить обновления",
@@ -1046,6 +1052,7 @@
                 "deepseek": "DeepSeek",
                 "groq": "Groq",
                 "openrouter": "OpenRouter",
+                "trustedrouter": "TrustedRouter",
                 "google": "Gemini",
                 "opencode-go": "OpenCode Go",
                 "custom": "Пользовательский (совместимый с OpenAI)"
@@ -1142,33 +1149,13 @@
         },
         "bulkOperations": {
             "selected": "Выбрано {count}",
-            "selectedSuffix": "выбрано",
-            "viewSelected": "Просмотреть выбранные",
-            "addTags": "Добавить теги ко всем",
-            "setBaseModel": "Установить базовую модель для всех",
-            "setContentRating": "Установить рейтинг контента для всех",
-            "copyAll": "Копировать весь синтаксис",
-            "refreshAll": "Обновить все метаданные",
-            "rematchMetadata": "Сопоставить выбранные с локальными моделями",
-            "reimportMetadata": "Переимпортировать из источника",
-            "checkUpdates": "Проверить обновления для выбранных",
-            "moveAll": "Переместить все в папку",
-            "autoOrganize": "Автоматически организовать выбранные",
-            "applyFilenameTemplate": "Применить шаблон имён файлов к выбранным моделям",
             "filenameTemplateScope": {
                 "selected": "выбранным моделям",
                 "folder": "этой папке"
             },
-            "skipMetadataRefresh": "Пропустить обновление метаданных для выбранных",
-            "resumeMetadataRefresh": "Возобновить обновление метаданных для выбранных",
             "setFavorite": "Добавить в избранное",
             "setFavoriteCount": "Добавить в избранное ({favorited}/{total})",
             "unfavorite": "Удалить из избранного",
-            "deleteAll": "Удалить выбранные",
-            "downloadMissingLoras": "Скачать отсутствующие LoRAs",
-            "downloadExamples": "Загрузить примеры изображений",
-            "downloadMissingExamples": "Скачать недостающие",
-            "reprocessExamples": "Обработать всё заново",
             "clear": "Очистить выбор",
             "skipMetadataRefreshCount": "Пропустить({count} моделей)",
             "resumeMetadataRefreshCount": "Возобновить({count} моделей)",
@@ -1612,8 +1599,6 @@
         "bulk": {
             "noSelection": "Вайлдкарды не выбраны",
             "activationSection": "Активация",
-            "activateAll": "Активировать выбранные",
-            "deactivateAll": "Деактивировать выбранные",
             "updating": "Обновление {count} ресурсов вайлдкардов...",
             "activated": "Активировано {count} ресурсов вайлдкардов.",
             "deactivated": "Деактивировано {count} ресурсов вайлдкардов.",
@@ -2206,7 +2191,7 @@
         "checkUpdates": {
             "title": "Проверить обновления для всех {typePlural}?",
             "message": "Будут проверены обновления для всех {typePlural} в вашей библиотеке. Для больших коллекций это может занять немного больше времени.",
-            "tip": "Хотите проверять по частям? Переключитесь в массовый режим, выберите нужные модели и используйте \"Проверить обновления для выбранных\".",
+            "tip": "Хотите проверять по частям? Переключитесь в массовый режим, выберите нужные модели, сделайте правый клик по выделенной карточке и нажмите \"Проверить обновления\".",
             "action": "Проверить всё"
         },
         "filenameTemplateConfirm": {
@@ -3672,6 +3657,7 @@
             },
             "extensionSub": "Основные функции LoRA Manager остаются бесплатными · 7-дневная пробная версия",
             "searchPlaceholder": "Поиск сторонников...",
+            "empty": "Сторонников пока нет",
             "noMatches": "Нет подходящих сторонников",
             "loadError": "Не удалось загрузить список сторонников",
             "note": "Сделано с душой. Существует благодаря вам."
@@ -3838,6 +3824,7 @@
             "typeCol": "Тип",
             "downloadedCol": "Скачано",
             "noDownloadRecords": "В этом окне нет записей о загрузках",
+            "noFilteredDownloads": "Нет загрузок, соответствующих этому фильтру",
             "queueLogScopeShort": "Журнал очереди: все типы",
             "queueLogScopeNote": "Журнал очереди охватывает все типы моделей."
         },
@@ -3852,7 +3839,6 @@
             "availReady": "Готово",
             "hasWorkflowTip": "Содержит Workflow ComfyUI",
             "ratingTeen": "Подростковое",
-            "rematchShort": "Сопоставить",
             "allLoaded": "Все рецепты загружены: {count}",
             "menu": {
                 "rematch": "Сопоставить метаданные",
@@ -3868,12 +3854,10 @@
                 "delete": "Удалить рецепт"
             },
             "searchPlaceholder": "Поиск рецептов, тегов, промптов",
-            "layout": "Макет",
             "layoutGrid": "Сетка",
             "layoutMasonry": "Masonry",
             "scanNewRecipes": "Сканировать новые рецепты",
             "rebuildCache": "Перестроить кэш",
-            "rematchAllRecipes": "Сопоставить все рецепты",
             "scanningRecipes": "Сканирование рецептов...",
             "scanDone": "Сканирование рецептов завершено",
             "scanFailed": "Ошибка сканирования: {message}",
@@ -3882,7 +3866,9 @@
             "rematchFailed": "Ошибка сопоставления: {message}",
             "bulkSelected": "Выбрано: {count}",
             "emptyLibraryTitle": "Рецептов пока нет",
+            "emptyLibraryBody": "Импортируйте изображения рецептов, чтобы начать.",
             "emptyFolderTitle": "В этой папке нет рецептов",
+            "emptyFolderBody": "В этой папке нет рецептов. Выберите другую папку или вернитесь в корень библиотеки.",
             "emptyFilterTitle": "Нет подходящих рецептов",
             "clearFilters": "Очистить фильтры",
             "loadFailed": "Не удалось загрузить рецепты",
@@ -4166,12 +4152,17 @@
             "loadErrorTitle": "Не удалось загрузить библиотеку",
             "loadErrorBody": "API LoRA Manager не ответил. Проверьте, что ComfyUI или автономный сервер запущен, и повторите попытку.",
             "emptyTitle": "Здесь пока нет LoRAs",
+            "emptyTitleNoun": "Пока нет элементов: {type}",
             "emptyBody": "Скачайте модель, чтобы начать.",
+            "emptyBodyNoun": "Добавьте {type} в библиотеку, чтобы увидеть их здесь.",
+            "folderEmptyTitleNoun": "В этой папке нет элементов: {type}",
             "folderEmptyBody": "В этой папке нет LoRAs. Выберите другую папку или вернитесь в корень библиотеки.",
-            "noResultsTitle": "Нет LoRAs, соответствующих этому поиску",
+            "folderEmptyBodyNoun": "В этой папке нет элементов: {type}. Выберите другую папку или вернитесь в корень библиотеки.",
+            "noResultsTitleNoun": "Нет совпадений: {type}",
             "noResultsBody": "Очистите фильтры или попробуйте другой поиск.",
             "clearFilters": "Очистить всё",
             "backToRoot": "Назад к корню LoRA",
+            "backToRootNoun": "Назад: {root}",
             "baseModelChip": "Базовая",
             "directFilesOnly": "Только файлы напрямую",
             "rootFilesOnly": "Только файлы в корне",
@@ -4263,9 +4254,9 @@
             "deletedPartial": "Удалено {deleted} из {total} элементов",
             "selectAllLoaded": "Выбрать все загруженные ({count})",
             "allSelected": "Выбраны все загруженные",
-            "selectAllMatching": "[TODO: Translate] Select all {count} matching",
-            "allMatchingSelected": "[TODO: Translate] All {count} matching selected",
-            "selectionResolveFailed": "[TODO: Translate] Could not load the selected items",
+            "selectAllMatching": "Выбрать все {count} совпадающих",
+            "allMatchingSelected": "Все {count} совпадающих выбраны",
+            "selectionResolveFailed": "Не удалось загрузить выбранные элементы",
             "favoriteDone": "Добавлено в избранное: {count}",
             "copiedAll": "Синтаксис LoRA скопирован",
             "deletedToastCount": "Удалено моделей: {count}",
@@ -4285,8 +4276,6 @@
             "unfavoriteDone": "Удалено из избранного: {count}",
             "updatesChecked": "Найдено обновлений: {count}",
             "deleteCount": "Удалить {count} модел(ей)...",
-            "autoOrganize": "Автоорганизация...",
-            "copyAllSyntax": "Копировать весь синтаксис",
             "resumeRefresh": "Возобновить обновление метаданных",
             "setBaseModel": "Установить базовую модель...",
             "skipRefresh": "Пропустить обновление метаданных",
@@ -4298,6 +4287,8 @@
             "deselect": "Снять выбор с {name}",
             "openDetails": "{name} — открыть сведения",
             "dropPreview": "Перетащите, чтобы заменить превью",
+            "legacyFormat": "[TODO: Translate] Legacy format",
+            "legacyFormatHint": "[TODO: Translate] Legacy format: old non-zip PyTorch checkpoint. PyTorch 2.16 and newer refuse to load it with weights_only=True, which ComfyUI uses.",
             "editQuantization": "Изменить точность / квантование",
             "quantSaved": "Точность обновлена",
             "reblur": "Снова скрыть чувствительный контент"
@@ -4306,7 +4297,6 @@
             "title": "Действия с моделью",
             "metadataRefreshFailed": "Не удалось обновить метаданные",
             "metadataRefreshed": "Метаданные обновлены с CivitAI",
-            "refreshMetadata": "Обновить метаданные",
             "standaloneShort": "Автономно"
         },
         "detail": {
@@ -4325,6 +4315,7 @@
             "copyHash": "Копировать SHA256",
             "copyNegativePrompt": "Копировать негативный промпт",
             "copyPrompt": "Копировать промпт",
+            "createRecipeFromExample": "Создать как рецепт",
             "currentPreview": "Текущее превью",
             "customCount": "Пользовательских: {count}",
             "deleteBody": "«{name}» будет удалён из галереи этой модели и из папки примеров изображений. Это действие нельзя отменить.",
@@ -4332,11 +4323,13 @@
             "deleteConfirm": "Удалить пример",
             "deleteExample": "Удалить пример",
             "deleteNeedsHash": "Хеш модели ещё не готов, поэтому этот пример нельзя удалить.",
+            "deleteArchivedTitle": "Удалить этот исторический пример?",
             "deleteTitle": "Удалить этот пользовательский пример?",
             "dialogDescription": "Сведения о модели, примеры, версии и информация о файле.",
             "exampleActions": "Действия с примером",
             "exampleAlt": "Пример {index}: {name}",
             "exampleDeleted": "Пример удалён",
+            "archivedBadge": "История",
             "exampleLabel": "Пример",
             "examplesCount": "Примеров: {count}",
             "fillFrame": "Заполнить рамку сцены",
@@ -4399,6 +4392,7 @@
             "pathCopied": "Путь к файлу скопирован в буфер обмена.",
             "mainGraph": "Основной граф",
             "previewBadge": "ПРЕВЬЮ",
+            "recipeAlreadyImported": "Рецепт импортирован",
             "previousExample": "Предыдущий пример",
             "previousModel": "Предыдущая модель",
             "promptCopied": "Промпт скопирован в буфер обмена.",
@@ -4506,6 +4500,42 @@
             "unavailableStandalone": "Недоступно в автономном режиме",
             "sendingImage": "Отправка..."
         },
+        "logs": {
+            "title": "Журналы",
+            "subtitle": "Журналы работы LoRA Manager за текущий сеанс сервера. Помогают выяснить, почему при массовых операциях элементы пропускаются или завершаются с ошибкой.",
+            "levelAll": "Все",
+            "levelInfo": "Инфо+",
+            "levelWarning": "Предупр.+",
+            "levelError": "Ошибки",
+            "levelFilterLabel": "Минимальный уровень журнала",
+            "searchPlaceholder": "Фильтр по сообщению, пути модели или источнику…",
+            "searchLabel": "Фильтр журналов",
+            "live": "В реальном времени",
+            "paused": "Приостановлено",
+            "pausePolling": "Приостановить автообновление",
+            "resumePolling": "Возобновить автообновление",
+            "follow": "Автопрокрутка",
+            "followHint": "Удерживать прокрутку на самой новой записи журнала",
+            "refresh": "Обновить",
+            "clearView": "Очистить вид",
+            "clearViewHint": "Скрывает текущие записи только в этом представлении; буфер журнала сервера не меняется",
+            "copy": "Скопировать",
+            "copied": "Скопировано",
+            "exportLog": "Скачать .log",
+            "exporting": "Экспорт…",
+            "showingCount": "Показано записей: {shown}",
+            "bufferedCount": "В буфере {total} (емкость {capacity})",
+            "emptyTitle": "Нет подходящих записей журнала",
+            "emptyFilterBody": "Попробуйте другой уровень журнала или другой поисковый запрос.",
+            "noLogsTitle": "Записей журнала пока нет",
+            "emptyBody": "Запустите операцию, например переименование по шаблону имён файлов, автоорганизацию или получение метаданных. Ошибки и пропущенные элементы будут записаны здесь.",
+            "loadError": "Не удалось загрузить журналы",
+            "retry": "Повторить",
+            "exportEmpty": "Нет записей журнала для экспорта.",
+            "exportFailed": "Не удалось скачать журналы: {message}",
+            "copyFailed": "Не удалось получить доступ к буферу обмена",
+            "scrollToBottom": "К последней записи"
+        },
         "tasks": {
             "pausedExamples": "Приостановленные загрузки примеров",
             "resumingExamples": "Возобновление загрузки примеров...",
@@ -4572,9 +4602,7 @@
         "examples": {
             "syncStartFailed": "Не удалось запустить синхронизацию примеров изображений",
             "forceStarted": "Принудительная синхронизация примеров изображений запущена",
-            "missingStarted": "Синхронизация отсутствующих примеров изображений запущена",
-            "downloadMissingAll": "Скачать отсутствующие примеры (все)",
-            "forceRedownload": "Принудительно перезагрузить примеры"
+            "missingStarted": "Синхронизация отсутствующих примеров изображений запущена"
         },
         "download": {
             "selectAtLeastOneFile": "Выберите хотя бы один файл",
@@ -4655,7 +4683,6 @@
             "gateNewGate": "Версии, перешедшие в ранний доступ / платный доступ: {count}",
             "gateBecameFree": "Версии, ставшие бесплатными: {count}",
             "showUpdates": "Показать обновления",
-            "checkAll": "Проверить обновления для всех",
             "moreActions": "Другие действия с обновлениями",
             "onlyShow": "Показывать только обновления",
             "checkAllShort": "Проверить обновления...",

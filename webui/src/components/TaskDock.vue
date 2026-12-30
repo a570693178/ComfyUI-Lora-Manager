@@ -12,6 +12,8 @@ const expandedItems = computed(() => store.items.filter((item) => !item.suppress
 const expandedActiveCount = computed(
   () => expandedItems.value.filter((item) => item.status === 'running' || item.status === 'paused').length,
 )
+const hasCompleted = computed(() => store.items.some((item) => item.status === 'completed'))
+const hasRunning = computed(() => store.items.some((item) => item.status === 'running'))
 
 // Collapse expanded cards once when detail modal opens so stacked bottom-right cards never
 // cover detail version row buttons; row-inline progress and the compact pill remain accessible.
@@ -30,6 +32,12 @@ watch(
     if (!collapsed && uiStore.taskCenterOpen) uiStore.taskCenterOpen = false
   },
 )
+
+function isRetryDisabled(task: TaskEntry): boolean {
+  return store.items.some(
+    (item) => item.id !== task.id && item.kind === task.kind && (item.status === 'running' || item.status === 'paused'),
+  )
+}
 
 function hasProgress(task: TaskEntry): boolean {
   return task.progress !== null && task.progress !== undefined
@@ -65,9 +73,9 @@ function hasCounters(task: TaskEntry): boolean {
         @click="store.setCollapsed(false)"
       >
         <LoaderCircle
-          v-if="store.activeCount > 0"
+          v-if="hasRunning"
           :size="14"
-          :stroke-width="2"
+          :stroke-width="1.8"
           class="animate-spin text-accent"
           aria-hidden="true"
           data-testid="task-dock-collapsed-spinner"
@@ -78,8 +86,8 @@ function hasCounters(task: TaskEntry): boolean {
           v-if="store.activeCount > 0"
           class="text-accent"
           data-testid="task-dock-collapsed-active"
-        >· {{ t('webui.tasks.running', {}) }}</span>
-        <ChevronUp :size="13" class="text-muted" aria-hidden="true" />
+        >· {{ hasRunning ? t('webui.tasks.running', {}) : t('webui.tasks.paused', {}) }}</span>
+        <ChevronUp :size="14" :stroke-width="1.8" class="text-muted" aria-hidden="true" />
       </button>
 
       <div
@@ -100,7 +108,8 @@ function hasCounters(task: TaskEntry): boolean {
           <div class="ml-auto flex items-center gap-1">
             <button
               type="button"
-              class="rounded-md px-1.5 py-0.5 lm-t-label text-muted transition-colors hover:bg-hover hover:text-ink"
+              class="rounded-md px-1.5 py-0.5 lm-t-label text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+              :disabled="!hasCompleted"
               data-testid="task-dock-clear"
               @click="store.clearCompleted()"
             >
@@ -113,7 +122,7 @@ function hasCounters(task: TaskEntry): boolean {
               data-testid="task-dock-collapse"
               @click="store.setCollapsed(true)"
             >
-              <ChevronDown :size="14" aria-hidden="true" />
+              <ChevronDown :size="14" :stroke-width="1.8" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -142,7 +151,8 @@ function hasCounters(task: TaskEntry): boolean {
                 <button
                   v-if="task.status === 'error' && store.hasRetryHandler(task.id)"
                   type="button"
-                  class="rounded-md border border-line px-1.5 py-0.5 lm-t-label font-medium text-accent transition-colors hover:bg-hover"
+                  class="rounded-md border border-line px-1.5 py-0.5 lm-t-label font-medium text-accent transition-colors hover:bg-hover disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                  :disabled="isRetryDisabled(task)"
                   data-testid="task-retry"
                   @click="void store.retryTask(task.id, task)"
                 >
@@ -174,7 +184,7 @@ function hasCounters(task: TaskEntry): boolean {
                   data-testid="task-dismiss"
                   @click="store.remove(task.id)"
                 >
-                  <X :size="12" aria-hidden="true" />
+                  <X :size="12" :stroke-width="2" aria-hidden="true" />
                 </button>
               </div>
             </div>

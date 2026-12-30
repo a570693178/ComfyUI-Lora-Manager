@@ -449,6 +449,18 @@ describe('AppSettingsDialog — F09 Stage S1', () => {
     expect(patch).toMatchObject({ llm_provider: 'ollama', llm_api_base: 'http://localhost:11434/v1', llm_model: 'llama3.2' })
   })
 
+  it('offers TrustedRouter next to OpenRouter and loads its models', async () => {
+    await mountDialog({ llm_provider: 'openai', llm_api_base: 'https://api.openai.com/v1' })
+    const prov = q<HTMLSelectElement>('settings-field-llm_provider')
+    const ids = [...prov.options].map((o) => o.value)
+    expect(ids[ids.indexOf('openrouter') + 1]).toBe('trustedrouter')
+    prov.value = 'trustedrouter'
+    prov.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    expect(q<HTMLInputElement>('settings-field-llm_api_base').value).toBe('https://api.trustedrouter.com/v1')
+    expect(fetchLlmModels).toHaveBeenCalledWith('trustedrouter', 'https://api.trustedrouter.com/v1')
+  })
+
   it('traps Tab focus inside dialog including secondary discard dialog', async () => {
     await mountDialog()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
@@ -557,10 +569,11 @@ describe('AppSettingsDialog — F09 Stage S1', () => {
     for (const id of ['settings-theme-light', 'settings-theme-dark', 'settings-theme-auto']) {
       expect(exists(id)).toBe(true)
     }
-    // 15 preset chips rendered in a wrapping flow group with a collapse toggle
+    // Presets start collapsed to the five common chips plus the overflow chip and a collapse toggle
     const picker = q('theme-preset-picker')
     expect(picker.className).toContain('flex-wrap')
-    expect(picker.querySelectorAll('button')).toHaveLength(15)
+    expect(picker.querySelectorAll('button[aria-pressed]')).toHaveLength(5)
+    expect(exists('theme-preset-more-chip')).toBe(true)
     expect(exists('theme-preset-collapse-toggle')).toBe(true)
 
     // Display & content grid: density + 5 switches including video autoplay and hover cycle

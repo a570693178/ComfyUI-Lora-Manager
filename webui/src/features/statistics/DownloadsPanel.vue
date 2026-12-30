@@ -368,7 +368,7 @@ function showingRangeForAttention(shown: number, total: number): string {
                     :class="ST_ICON_BTN"
                     :aria-label="t('webui.stats.openSource', {})"
                     :title="t('webui.stats.openSource', {})"
-                  ><ExternalLink :size="13" aria-hidden="true" /></a>
+                  ><ExternalLink :size="14" :stroke-width="1.8" aria-hidden="true" /></a>
                   <button
                     type="button"
                     :class="ST_ICON_BTN"
@@ -376,7 +376,7 @@ function showingRangeForAttention(shown: number, total: number): string {
                     :title="t('webui.stats.removeLogEntry', {})"
                     :data-testid="`remove-log-${item.id}`"
                     @click="removeLogEntry(item.id)"
-                  ><Trash2 :size="13" aria-hidden="true" /></button>
+                  ><Trash2 :size="14" :stroke-width="1.8" aria-hidden="true" /></button>
                 </div>
               </td>
             </tr>
@@ -419,7 +419,7 @@ function showingRangeForAttention(shown: number, total: number): string {
               <td colspan="6" class="py-12 text-center lm-t-label text-muted">…</td>
             </tr>
             <tr v-else-if="!tableItems.length">
-              <td colspan="6" class="py-12 text-center lm-t-label text-muted">{{ t('webui.stats.noDownloadRecords', {}) }}</td>
+              <td colspan="6" class="py-12 text-center lm-t-label text-muted" data-testid="recent-downloads-empty">{{ tableFilter === 'all' ? t('webui.stats.noDownloadRecords', {}) : t('webui.stats.noFilteredDownloads', {}) }}</td>
             </tr>
             <tr v-for="m in tableItems" v-else :key="m.key" class="transition-colors hover:bg-hover/40">
               <td :class="ST_TD">
@@ -451,8 +451,8 @@ function showingRangeForAttention(shown: number, total: number): string {
       <div class="mt-auto flex items-center justify-between py-2">
         <span class="lm-t-label text-muted tabular-nums">{{ showingRange }}</span>
         <div v-if="tableTotal > PAGE_SIZE" class="flex items-center gap-1.5">
-          <button type="button" :class="ST_ICON_BTN" :disabled="!canPrev" :aria-label="t('webui.stats.prevPage', {})" @click="tableOffset = Math.max(0, tableOffset - PAGE_SIZE)"><ChevronLeft :size="14" /></button>
-          <button type="button" :class="ST_ICON_BTN" :disabled="!canNext" :aria-label="t('webui.stats.nextPage', {})" @click="tableOffset += PAGE_SIZE"><ChevronRight :size="14" /></button>
+          <button type="button" :class="ST_ICON_BTN" :disabled="!canPrev" :aria-label="t('webui.stats.prevPage', {})" @click="tableOffset = Math.max(0, tableOffset - PAGE_SIZE)"><ChevronLeft :size="14" :stroke-width="1.8" /></button>
+          <button type="button" :class="ST_ICON_BTN" :disabled="!canNext" :aria-label="t('webui.stats.nextPage', {})" @click="tableOffset += PAGE_SIZE"><ChevronRight :size="14" :stroke-width="1.8" /></button>
         </div>
       </div>
     </SectionCard>

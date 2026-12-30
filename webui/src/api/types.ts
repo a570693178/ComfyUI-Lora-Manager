@@ -52,6 +52,8 @@ export interface LoraModel {
   version_count?: number | null
   quantization?: string | null
   quantization_source?: string | null
+  /** True when the legacy-format badge applies: a pre-1.6 torch checkpoint in ComfyUI plugin mode on PyTorch 2.16+. */
+  legacy_format?: boolean
   source_platform?: string
   source_url?: string
   source_model_id?: string
@@ -312,6 +314,10 @@ export interface CivitaiImage {
   url: string
   /** Present on custom imports: the short id used by `custom_<id>.<ext>`. */
   id?: string
+  /** Explicit local basename inside the model's example folder (decoupled from index). */
+  localFile?: string
+  /** True for locally retained example images that disappeared from remote `images`. */
+  archivedFromCivitai?: boolean
   nsfwLevel?: number
   width?: number
   height?: number
