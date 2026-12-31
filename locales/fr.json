@@ -4199,13 +4199,11 @@
             "moveNoSubfolders": "Aucun sous-dossier pour l’instant",
             "moveRootLabel": "Dossier racine",
             "moveTarget": "Destination",
-            "moveTreeRoot": "Racine (sans sous-dossier)",
-            "moveUseDefaultPathHint": "Déplacer dans le dossier généré par le modèle sous la racine sélectionnée",
             "allVersionsChip": "Toutes les versions : {name}",
             "baseModelSubtitle": "{count} sélectionnés",
             "bulkTagsReplaceWarning": "Remplace tous les tags existants sur {count} modèles sélectionnés",
             "groupToggleFailed": "Impossible de mettre à jour le paramètre de regroupement",
-            "moveSubmitMany": "Déplacer {count} éléments",
+            "moveSubmitMany": "Déplacer {count} {type}",
             "moveTitleMany": "Déplacer {count} LoRAs vers un dossier",
             "moveTitleManyItems": "Déplacer {count} {type} vers un dossier",
             "nouns": {
@@ -4627,7 +4625,6 @@
             "wizard": {
                 "stepUrl": "URL",
                 "stepDestination": "Destination",
-                "defaultPathLabel": "Chemin de téléchargement par défaut",
                 "loadModelError": "Échec du chargement des informations du modèle",
                 "enterUrlError": "Saisissez au moins une URL de téléchargement",
                 "title": "Télécharger des modèles",
@@ -4662,8 +4659,7 @@
                 "fileCountMany": "{count} fichiers",
                 "weightFileOne": "1 fichier sélectionné",
                 "weightFilesMany": "{count} fichiers sélectionnés",
-                "selectedItemsCount": "{count} éléments",
-                "newFolderAction": "+ Nouveau dossier"
+                "selectedItemsCount": "{count} éléments"
             },
             "summary": {
                 "statusDone": "Terminé",
@@ -4727,7 +4723,7 @@
             "symlinkParentError": "Impossible de créer des sous-dossiers dans un dossier de lien symbolique"
         },
         "duplicates": {
-            "cleaningUp": "Nettoyage...",
+            "cleaningUp": "Suppression...",
             "scopeFiltered": "Filtre actuel",
             "deletePartial": "{deleted} mis en attente, {failed} échecs — consultez les échecs",
             "cacheUpdateFailed": "Fichiers déplacés dans la corbeille, mais le cache de la bibliothèque n’a pas pu être mis à jour — exécutez « Reconstruire le cache » pour actualiser la liste.",
@@ -4766,11 +4762,11 @@
             "ignoreGroup": "Ignorer le groupe",
             "keepBadge": "Garder",
             "markedSummary": "{count} marqués · {bytes}",
-            "previewCleanup": "Aperçu du nettoyage ({count})",
-            "confirmTitle": "Confirmer le nettoyage des doublons",
+            "previewCleanup": "Vérifier et supprimer ({count})",
+            "confirmTitle": "Supprimer les doublons marqués",
             "confirmSubtitle": "Garder 1 fichier par groupe · Annuler dans les 20 s",
-            "confirmDelete": "Nettoyer {count} fichiers",
-            "confirmDeleteOne": "Nettoyer 1 fichier",
+            "confirmDelete": "Supprimer {count} fichiers",
+            "confirmDeleteOne": "Supprimer 1 fichier",
             "stagedToastOne": "1 fichier en double mis en attente de suppression",
             "stagedToastMany": "{count} fichiers en double mis en attente de suppression",
             "groupMarkedLabel": "Marqué {size}",

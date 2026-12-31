@@ -4199,13 +4199,11 @@
             "moveNoSubfolders": "尚無子資料夾",
             "moveRootLabel": "根目錄資料夾",
             "moveTarget": "目的地",
-            "moveTreeRoot": "根目錄（無子資料夾）",
-            "moveUseDefaultPathHint": "移動到所選根目錄下依路徑範本產生的資料夾",
             "allVersionsChip": "所有版本：{name}",
             "baseModelSubtitle": "已選擇 {count} 項",
             "bulkTagsReplaceWarning": "將取代所選 {count} 個模型上的所有現有標籤",
             "groupToggleFailed": "無法更新分組設定",
-            "moveSubmitMany": "移動 {count} 個項目",
+            "moveSubmitMany": "移動 {count} 個{type}",
             "moveTitleMany": "移動 {count} 個 LoRA 到資料夾",
             "moveTitleManyItems": "移動 {count} 個{type}到資料夾",
             "nouns": {
@@ -4627,7 +4625,6 @@
             "wizard": {
                 "stepUrl": "URL",
                 "stepDestination": "目的地",
-                "defaultPathLabel": "預設下載路徑",
                 "loadModelError": "載入模型資訊失敗",
                 "enterUrlError": "請輸入至少一個下載 URL",
                 "title": "下載模型",
@@ -4662,8 +4659,7 @@
                 "fileCountMany": "{count} 個檔案",
                 "weightFileOne": "已選擇 1 個檔案",
                 "weightFilesMany": "已選擇 {count} 個檔案",
-                "selectedItemsCount": "{count} 個項目",
-                "newFolderAction": "+ 新增資料夾"
+                "selectedItemsCount": "{count} 個項目"
             },
             "summary": {
                 "statusDone": "完成",
@@ -4727,7 +4723,7 @@
             "symlinkParentError": "無法在符號連結資料夾內建立子資料夾"
         },
         "duplicates": {
-            "cleaningUp": "正在清理...",
+            "cleaningUp": "正在刪除...",
             "scopeFiltered": "目前篩選條件",
             "deletePartial": "已暫存 {deleted} 個，{failed} 個失敗——請檢視失敗項目",
             "cacheUpdateFailed": "檔案已移至垃圾桶，但無法更新模型庫快取——請執行「重建快取」以重新整理清單。",
@@ -4766,11 +4762,11 @@
             "ignoreGroup": "忽略群組",
             "keepBadge": "保留",
             "markedSummary": "已標記 {count} 個 · {bytes}",
-            "previewCleanup": "預覽清理（{count}）",
-            "confirmTitle": "確認重複項清理",
+            "previewCleanup": "檢視並刪除（{count}）",
+            "confirmTitle": "刪除已標記的重複項",
             "confirmSubtitle": "每個群組保留 1 個檔案 · 20 秒內可復原",
-            "confirmDelete": "清理 {count} 個檔案",
-            "confirmDeleteOne": "清理 1 個檔案",
+            "confirmDelete": "刪除 {count} 個檔案",
+            "confirmDeleteOne": "刪除 1 個檔案",
             "stagedToastOne": "已暫存 1 個重複檔案以供刪除",
             "stagedToastMany": "已暫存 {count} 個重複檔案以供刪除",
             "groupMarkedLabel": "已標記 {size}",

@@ -4199,13 +4199,11 @@
             "moveNoSubfolders": "还没有子文件夹",
             "moveRootLabel": "根文件夹",
             "moveTarget": "目标",
-            "moveTreeRoot": "根目录（无子文件夹）",
-            "moveUseDefaultPathHint": "移动到所选根目录下的文件夹模板中",
             "allVersionsChip": "所有版本：{name}",
             "baseModelSubtitle": "已选择 {count} 项",
             "bulkTagsReplaceWarning": "将替换 {count} 个所选模型的全部现有标签",
             "groupToggleFailed": "无法更新分组设置",
-            "moveSubmitMany": "移动 {count} 项",
+            "moveSubmitMany": "移动 {count} 个{type}",
             "moveTitleMany": "将 {count} 个 LoRA 移动到文件夹",
             "moveTitleManyItems": "将 {count} 个{type}移动到文件夹",
             "nouns": {
@@ -4627,7 +4625,6 @@
             "wizard": {
                 "stepUrl": "URL",
                 "stepDestination": "目标位置",
-                "defaultPathLabel": "默认下载路径",
                 "loadModelError": "加载模型信息失败",
                 "enterUrlError": "至少输入一个下载 URL",
                 "title": "下载模型",
@@ -4662,8 +4659,7 @@
                 "fileCountMany": "{count} 个文件",
                 "weightFileOne": "已选择 1 个文件",
                 "weightFilesMany": "已选择 {count} 个文件",
-                "selectedItemsCount": "{count} 项",
-                "newFolderAction": "+ 新建文件夹"
+                "selectedItemsCount": "{count} 项"
             },
             "summary": {
                 "statusDone": "已完成",
@@ -4727,7 +4723,7 @@
             "symlinkParentError": "无法在符号链接文件夹中创建子文件夹"
         },
         "duplicates": {
-            "cleaningUp": "正在清理...",
+            "cleaningUp": "正在删除...",
             "scopeFiltered": "当前筛选",
             "deletePartial": "已暂存 {deleted} 个，失败 {failed} 个 —— 请查看失败项",
             "cacheUpdateFailed": "文件已移至回收站，但无法更新模型库缓存 —— 请运行“重建缓存”刷新列表。",
@@ -4766,11 +4762,11 @@
             "ignoreGroup": "忽略此组",
             "keepBadge": "保留",
             "markedSummary": "已标记 {count} 个 · {bytes}",
-            "previewCleanup": "预览清理（{count}）",
-            "confirmTitle": "确认清理重复项",
+            "previewCleanup": "查看并删除（{count}）",
+            "confirmTitle": "删除已标记的重复项",
             "confirmSubtitle": "每组保留 1 个文件 · 20 秒内可撤销",
-            "confirmDelete": "清理 {count} 个文件",
-            "confirmDeleteOne": "清理 1 个文件",
+            "confirmDelete": "删除 {count} 个文件",
+            "confirmDeleteOne": "删除 1 个文件",
             "stagedToastOne": "已将 1 个重复文件暂存待删除",
             "stagedToastMany": "已将 {count} 个重复文件暂存待删除",
             "groupMarkedLabel": "已标记 {size}",

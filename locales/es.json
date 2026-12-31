@@ -4199,13 +4199,11 @@
             "moveNoSubfolders": "Aún no hay subcarpetas",
             "moveRootLabel": "Carpeta raíz",
             "moveTarget": "Destino",
-            "moveTreeRoot": "Raíz (sin subcarpeta)",
-            "moveUseDefaultPathHint": "Mover a la plantilla de carpetas de la raíz seleccionada",
             "allVersionsChip": "Todas las versiones: {name}",
             "baseModelSubtitle": "{count} seleccionados",
             "bulkTagsReplaceWarning": "Reemplaza todas las etiquetas existentes en {count} modelos seleccionados",
             "groupToggleFailed": "No se pudo actualizar la opción de agrupación",
-            "moveSubmitMany": "Mover {count} elementos",
+            "moveSubmitMany": "Mover {count} {type}",
             "moveTitleMany": "Mover {count} LoRAs a la carpeta",
             "moveTitleManyItems": "Mover {count} {type} a la carpeta",
             "nouns": {
@@ -4627,7 +4625,6 @@
             "wizard": {
                 "stepUrl": "URL",
                 "stepDestination": "Destino",
-                "defaultPathLabel": "Ruta de descarga predeterminada",
                 "loadModelError": "No se pudo cargar la información del modelo",
                 "enterUrlError": "Introduce al menos una URL de descarga",
                 "title": "Descargar modelos",
@@ -4662,8 +4659,7 @@
                 "fileCountMany": "{count} archivos",
                 "weightFileOne": "1 archivo seleccionado",
                 "weightFilesMany": "{count} archivos seleccionados",
-                "selectedItemsCount": "{count} elementos",
-                "newFolderAction": "+ Nueva carpeta"
+                "selectedItemsCount": "{count} elementos"
             },
             "summary": {
                 "statusDone": "Listo",
@@ -4727,7 +4723,7 @@
             "symlinkParentError": "No se pueden crear subcarpetas dentro de una carpeta que es un enlace simbólico"
         },
         "duplicates": {
-            "cleaningUp": "Limpiando...",
+            "cleaningUp": "Eliminando...",
             "scopeFiltered": "Filtro actual",
             "deletePartial": "{deleted} preparados, {failed} fallidos — revisa los errores",
             "cacheUpdateFailed": "Los archivos se movieron a la papelera, pero no se pudo actualizar la caché de la biblioteca — ejecuta Reconstruir caché para actualizar la lista.",
@@ -4766,11 +4762,11 @@
             "ignoreGroup": "Ignorar grupo",
             "keepBadge": "Conservar",
             "markedSummary": "{count} marcados · {bytes}",
-            "previewCleanup": "Vista previa de la limpieza ({count})",
-            "confirmTitle": "Confirmar limpieza de duplicados",
+            "previewCleanup": "Revisar y eliminar ({count})",
+            "confirmTitle": "Eliminar duplicados marcados",
             "confirmSubtitle": "Conservar 1 archivo por grupo · Deshacer en 20 s",
-            "confirmDelete": "Limpiar {count} archivos",
-            "confirmDeleteOne": "Limpiar 1 archivo",
+            "confirmDelete": "Eliminar {count} archivos",
+            "confirmDeleteOne": "Eliminar 1 archivo",
             "stagedToastOne": "1 archivo duplicado preparado para eliminar",
             "stagedToastMany": "{count} archivos duplicados preparados para eliminar",
             "groupMarkedLabel": "Marcado {size}",
