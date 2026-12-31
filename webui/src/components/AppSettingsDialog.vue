@@ -137,6 +137,7 @@ const FIELD_HELP_KEYS: Record<string, string> = {
   aria2c_path: 'settings.aria2cPath.help',
   backup_auto_enabled: 'settings.backup.autoEnabledHelp',
   backup_retention_count: 'settings.backup.retentionHelp',
+  backup_path: 'settings.backup.folderHelp',
   sidecar_storage_mode: 'settings.sidecarStorage.modeHelp',
   sidecar_storage_path: 'settings.sidecarStorage.pathHelp',
   recipes_path: 'settings.folderSettings.recipesPathHelp',
@@ -199,6 +200,7 @@ const NON_SECRET_FIELDS = [
   'proxy_username',
   'backup_auto_enabled',
   'backup_retention_count',
+  'backup_path',
   'model_name_display',
   'card_preview_cycle_interval',
   'group_by_model',
@@ -270,6 +272,7 @@ const NEW_SCALAR_DEFAULTS: Record<string, string | boolean> = {
   enable_wildcards: false,
   wildcard_path: '',
   recipes_path: '',
+  backup_path: '',
 }
 
 interface SelectOpt { value: string; label: string }
@@ -395,6 +398,7 @@ const ADVANCED_FIELD_IDS = new Set<string>([
   'proxy_password',
   'backup_auto_enabled',
   'backup_retention_count',
+  'backup_path',
   'show_only_sfw',
   'mature_blur_level',
   'lora_syntax_format',
@@ -579,6 +583,7 @@ const fieldIndex = computed<IndexedField[]>(() => {
   { fieldId: 'proxy_password', section: 'general', label: t('settings.proxySettings.proxyPassword', {}) },
   { fieldId: 'backup_auto_enabled', section: 'general', label: t('settings.backup.autoEnabled', {}) },
   { fieldId: 'backup_retention_count', section: 'general', label: t('settings.backup.retention', {}) },
+  { fieldId: 'backup_path', section: 'general', label: t('settings.backup.folder', {}) },
   { fieldId: 's2w_node_classes', section: 'nodes', label: t('settings.sendToWorkflowExclusions.nodeClasses.label', {}) },
   { fieldId: 's2w_title_patterns', section: 'nodes', label: t('settings.sendToWorkflowExclusions.titlePatterns.label', {}) },
   { fieldId: 'model_name_display', section: 'interface', label: t('settings.layoutSettings.modelNameDisplay', {}) },
@@ -2076,9 +2081,9 @@ onBeforeUnmount(() => {
           <!-- Left sidebar: nav + bottom version/update and config folder row -->
           <aside class="flex shrink-0 flex-col border-b border-line bg-[var(--lm-rail)] min-[960px]:w-[224px] min-[960px]:border-b-0 min-[960px]:border-r" data-testid="settings-sidebar">
             <nav
-              aria-label="Settings sections"
+              :aria-label="t('webui.settings.sectionsAria', {})"
               data-testid="settings-nav"
-              class="flex min-w-0 flex-1 flex-row gap-1 overflow-x-auto p-2.5 min-[960px]:flex-col min-[960px]:overflow-x-visible min-[960px]:p-3.5"
+              class="flex min-w-0 flex-1 flex-row flex-wrap gap-1 p-2.5 min-[960px]:flex-col min-[960px]:flex-nowrap min-[960px]:p-3.5"
             >
               <button
                   v-for="sec in navSections"
@@ -2104,10 +2109,10 @@ onBeforeUnmount(() => {
                   type="button"
                   class="flex min-h-[32px] min-w-0 flex-1 items-center justify-between gap-2 rounded-[8px] border border-line bg-surface px-2.5 text-left font-mono lm-t-label text-ink-soft transition-colors hover:bg-hover hover:text-ink"
                   :title="t('update.title', {})"
-                  :aria-label="t('update.title', {})"
                   data-testid="settings-rail-updates"
                   @click="appUpdate.openDialog()"
                 >
+                  <span class="sr-only">{{ t('update.title', {}) }}</span>
                   <span v-if="shortAppVersion" data-testid="settings-rail-version">{{ shortAppVersion }}</span>
                   <span v-else class="font-sans">LoRA Manager</span>
                   <RefreshCw :size="12" :stroke-width="2" class="shrink-0 text-subtle" aria-hidden="true" />
@@ -2471,6 +2476,10 @@ onBeforeUnmount(() => {
                   >
                     <span class="absolute left-[2px] top-[2px] size-4 rounded-full transition-transform duration-150" :class="draft.backup_auto_enabled ? 'translate-x-4 bg-accent-ink' : 'translate-x-0 bg-muted'" />
                   </button>
+                </div>
+                <div class="flex min-h-[52px] flex-wrap items-center gap-[18px] border-b border-line px-[18px] py-2">
+                  <label for="settings-field-backup_path" class="w-[196px] shrink-0 lm-t-base font-medium text-ink max-[1199px]:w-[170px]" :title="fieldHelp('backup_path')">{{ t('settings.backup.folder', {}) }}</label>
+                  <input id="settings-field-backup_path" v-model="draft.backup_path" type="text" autocomplete="off" :placeholder="t('settings.backup.folderPlaceholder', {})" data-testid="settings-field-backup_path" class="min-w-[200px] flex-1" :class="[inputMonoCls, fieldRingClass('backup_path')]" />
                 </div>
                 <div class="flex min-h-[52px] flex-wrap items-center gap-[18px] border-b border-line px-[18px] py-1.5">
                   <label for="settings-field-backup_retention_count" class="w-[196px] shrink-0 lm-t-base font-medium text-ink max-[1199px]:w-[170px]" :title="fieldHelp('backup_retention_count')">{{ t('settings.backup.retention', {}) }}</label>
@@ -3165,7 +3174,7 @@ onBeforeUnmount(() => {
                   <div v-for="(row, idx) in mappingRows" :key="idx" class="flex flex-wrap items-center gap-2.5 border-b border-line px-[18px] py-2">
                     <input v-model="row.from" type="text" list="settings-base-model-datalist" :placeholder="t('webui.settings.baseModelName', {})" class="w-[210px] flex-1 min-w-[140px]" :class="inputCls" :data-testid="`settings-mapping-from-${idx}`" />
                     <span class="text-muted">→</span>
-                    <input v-model="row.to" type="text" placeholder="Folder name" class="w-[180px] flex-1 min-w-[120px]" :class="inputMonoCls" :data-testid="`settings-mapping-to-${idx}`" />
+                    <input v-model="row.to" type="text" :placeholder="t('settings.directoryPicker.newFolderPlaceholder', {})" class="w-[180px] flex-1 min-w-[120px]" :class="inputMonoCls" :data-testid="`settings-mapping-to-${idx}`" />
                     <button type="button" class="grid size-8 place-items-center rounded-lg border border-line text-subtle hover:border-danger/40 hover:text-danger" :aria-label="t('settings.downloadRootRules.removeRule', {})" :data-testid="`settings-mapping-remove-${idx}`" @click="removeMappingRow(idx)">
                       <X :size="14" :stroke-width="1.8" />
                     </button>

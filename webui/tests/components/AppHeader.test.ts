@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -151,6 +152,8 @@ describe('AppHeader Bell TaskCenter state and TaskDock mutual exclusion', () => 
     await w.vm.$nextTick()
     expect(ui.taskCenterOpen).toBe(false)
     expect(trigger.attributes('aria-expanded')).toBe('false')
+    // Closing the Bell restores the dock layout the user had before opening it.
+    expect(tasks.collapsed).toBe(false)
 
     // Reopen, then pointerdown outside closes it.
     await trigger.trigger('click')
@@ -276,5 +279,35 @@ describe('AppHeader measured nav label compaction', () => {
   it('keeps labels expanded whenever measured content fits', async () => {
     const { w } = await mountWithMeasuredWidths(1500)
     expect(w.find('header.app-header').classes()).not.toContain('app-header--nav-compact')
+  })
+})
+
+describe('AppHeader narrow viewport layout contract', () => {
+  it('never lets the mobile search box overlap the brand and hamburger controls at 320px', () => {
+    const src = readFileSync('src/app/AppHeader.vue', 'utf8')
+    const mobile = src.slice(src.indexOf('@media (max-width: 640px)'))
+    expect(mobile).toContain('.header-left {\n    flex: none;')
+    expect(mobile).toMatch(/\.header-right \{[^}]*min-width: 0;/)
+    expect(mobile).toMatch(/\.header-search \{[^}]*min-width: 0;/)
+    expect(mobile).not.toMatch(/\.header-search \{[^}]*min-width: 120px;/)
+  })
+
+  it('keeps the mobile brand-to-menu gap compact and gives search room on ultra-narrow headers', () => {
+    const src = readFileSync('src/app/AppHeader.vue', 'utf8')
+    const mobile = src.slice(src.indexOf('@media (max-width: 640px)'))
+    expect(mobile).toMatch(/\.header-left \{[^}]*gap: 6px;/)
+    const ultraNarrow = src.slice(src.indexOf('@media (max-width: 380px)'))
+    expect(ultraNarrow).toContain("header-settings-trigger")
+    expect(ultraNarrow).toContain("header-support-trigger")
+  })
+
+  it('keeps the search shortcut hint visible across desktop nav density tiers', () => {
+    const src = readFileSync('src/app/AppHeader.vue', 'utf8')
+    const denseStart = src.indexOf('@media (min-width: 921px)')
+    const measureStart = src.indexOf('.app-header--measure-comfortable')
+    expect(denseStart).toBeGreaterThan(-1)
+    expect(measureStart).toBeGreaterThan(denseStart)
+    const denseDesktop = src.slice(denseStart, measureStart)
+    expect(denseDesktop).not.toMatch(/\.search-kbd\s*\{[^}]*display:\s*none/)
   })
 })

@@ -113,9 +113,10 @@ function onTaskCenterOutsidePointerDown(event: PointerEvent): void {
 }
 
 watch(taskCenterOpen, (open) => {
+  taskStore.setTemporaryCollapsed('task-center', open)
   if (open) {
-    // Keep the bottom-right TaskDock collapsed while the Bell TaskCenter is open.
-    taskStore.setCollapsed(true)
+    // Keep the bottom-right TaskDock collapsed while the Bell TaskCenter is open, without
+    // overwriting the user's own collapse preference.
     document.addEventListener('pointerdown', onTaskCenterOutsidePointerDown, true)
   } else {
     document.removeEventListener('pointerdown', onTaskCenterOutsidePointerDown, true)
@@ -992,10 +993,6 @@ function onMobileNavSelect(item: (typeof navItems.value)[number]): void {
   .app-header--nav-dense .header-search {
     width: clamp(250px, 21vw, 320px);
   }
-
-  .app-header--nav-dense .search-kbd {
-    display: none;
-  }
 }
 
 .app-header--measure-comfortable > .header-left,
@@ -1071,8 +1068,15 @@ function onMobileNavSelect(item: (typeof navItems.value)[number]): void {
   .brand-name {
     display: none;
   }
+  /* Keep the brand/menu trigger and the mobile navigation button from being
+     squeezed under the search box on 320px-class viewports. */
+  .header-left {
+    flex: none;
+    gap: 6px;
+  }
   .header-right {
     gap: 6px;
+    min-width: 0;
   }
   .search-kbd {
     display: none;
@@ -1081,7 +1085,7 @@ function onMobileNavSelect(item: (typeof navItems.value)[number]): void {
     display: flex;
     flex: 1;
     width: auto;
-    min-width: 120px;
+    min-width: 0;
     max-width: none;
     height: 34px;
     padding-left: 10px;
@@ -1101,6 +1105,16 @@ function onMobileNavSelect(item: (typeof navItems.value)[number]): void {
     right: 8px;
     display: flex;
     justify-content: flex-end;
+  }
+}
+
+/* Ultra-narrow phones: Settings and Support remain available from the brand
+   menu and the mobile navigation menu, so reclaim their header width for the
+   search input and keep its option/filter controls inside the search box. */
+@media (max-width: 380px) {
+  [data-testid='header-settings-trigger'],
+  [data-testid='header-support-trigger'] {
+    display: none;
   }
 }
 </style>

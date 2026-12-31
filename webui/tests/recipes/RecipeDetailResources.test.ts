@@ -253,7 +253,7 @@ describe('RecipeDetailSheet resources behavior (P0/P1 + direct downloads)', () =
     document.body.innerHTML = ''
     for (const k of Object.keys(inlineVersionDownloads)) delete inlineVersionDownloads[k]
 
-    // Hash-only entry whose hash is not found on CivitAI (404): marked invalid and flips to Reconnect
+    // Hash-only entry whose hash is not found on Civitai (404): marked invalid and flips to Reconnect
     apiMocks.fetchCivitaiModelByHash.mockRejectedValueOnce(new ApiError('Hash not found', 404))
     apiMocks.markLoraHashInvalid.mockImplementationOnce(async () => {
       currentRecipe = makeRecipe({
@@ -361,8 +361,11 @@ describe('RecipeDetailSheet resources behavior (P0/P1 + direct downloads)', () =
     expect(undoBtn.getAttribute('title')).toContain('OriginalName')
 
     const row = docQuery('[data-testid="recipe-resource-lora"]')
-    expect(row.getAttribute('role')).toBe('button')
-    row.click()
+    expect(row.getAttribute('role')).toBeNull()
+    const open = docQuery('[data-testid="recipe-resource-lora-open"]')
+    expect(open.tagName).toBe('BUTTON')
+    expect(open.getAttribute('aria-label')).toContain('LocalLora')
+    open.click()
     await flushAll(6)
 
     const nested = docQuery('[data-testid="nested-model-detail"]')

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
+  ArrowLeft,
   BookOpen,
   Check,
   ChevronDown,
@@ -53,6 +54,7 @@ import ModelPreviewFallback from '@/components/ModelPreviewFallback.vue'
 import { http as defaultHttp } from '@/api/http'
 import {
   calculateModelHash,
+  convertLegacyModel,
   deleteExampleImage,
   fetchExampleImageFiles,
   fetchPriorityTags,
@@ -267,7 +269,7 @@ const modelHash = computed(() =>
 
 // Local example files live under `example_images_path` and are keyed by the
 // model hash; they pair `image_<index>.<ext>` / `custom_<id>.<ext>` entries
-// with CivitAI images and custom imports.
+// with Civitai images and custom imports.
 const exampleFilesQuery = useQuery({
   queryKey: computed(() => ['lora', 'example-files', modelHash.value] as const),
   queryFn: ({ signal }) => fetchExampleImageFiles(modelHash.value, undefined, signal),
@@ -319,14 +321,37 @@ const loadErrorDetail = computed(() => {
   return ''
 })
 
+const loadErrorIsMissingModel = computed(() => {
+  const error = detailsQuery.error.value as { status?: number; message?: string } | null | undefined
+  if (!error) return false
+  if (error.status === 404) return true
+  return /not found in the local library/i.test(String(error.message || ''))
+})
+
+const loadErrorTitle = computed(() =>
+  loadErrorIsMissingModel.value
+    ? t('webui.detail.modelNotFoundTitle', {})
+    : t('webui.detail.loadErrorTitle', {}),
+)
+
+const loadErrorBody = computed(() =>
+  loadErrorIsMissingModel.value
+    ? t('webui.detail.modelNotFoundBody', {})
+    : t('webui.detail.loadErrorBody', {}),
+)
+
 const targetFilePath = computed(() => props.filePath || detail.value?.filePath || '')
+
+function backToLibrary(): void {
+  emit('close')
+}
 
 function retryDetails(): void {
   void detailsQuery.refetch()
 }
 
 /* ---------------------------------------------------------------------------
- * Tabs and lazy CivitAI versions
+ * Tabs and lazy Civitai versions
  * ------------------------------------------------------------------------- */
 
 const activeTab = ref<DetailTab>('overview')
@@ -2815,6 +2840,23 @@ async function onCalculateHash(): Promise<void> {
   }
 }
 
+const convertBusy = ref(false)
+
+async function onConvertLegacy(): Promise<void> {
+  if (convertBusy.value || !targetFilePath.value) return
+  convertBusy.value = true
+  try {
+    const res = await convertLegacyModel(targetFilePath.value, props.resourceKind)
+    toast.success(t('webui.detail.legacyConverted', {}))
+    emit('path-changed', res.new_file_path)
+    await queryClient.invalidateQueries({ queryKey: [apiPrefix.value] })
+  } catch (error) {
+    toast.error((error as Error)?.message || t('webui.detail.legacyConvertFailed', {}))
+  } finally {
+    convertBusy.value = false
+  }
+}
+
 onMounted(() => {
   void nextTick(checkInlineOverflows)
 })
@@ -4047,7 +4089,7 @@ onBeforeUnmount(() => {
                 <img
                   v-else-if="!stageUsingFallback"
                   class="lm-detail-media cursor-zoom-in transition-opacity duration-200"
-                  :class="[stageFit === 'contain' ? 'is-contain' : 'is-fill', { 'is-blurred': stageBlurActive, 'opacity-0': stageFullImageHidden }]"
+                  :class="[stageFit === 'contain' ? 'is-contain' : 'is-fill', { 'is-blurred': stageBlurActive, 'opacity-0': stageFullImageHidden, 'is-interactive': !stageFullImageHidden }]"
                   :src="stageImageSrc"
                   :alt="stageAlt"
                   :style="stageBlurStyle"
@@ -4119,10 +4161,10 @@ onBeforeUnmount(() => {
                   <button
                     v-if="stageImageSendable"
                     type="button"
-                    class="grid h-11 w-11 place-items-center rounded-full border border-[var(--lm-glass-border)] bg-[var(--lm-glass)] text-[var(--lm-on-art)] backdrop-blur-md transition-colors hover:bg-black/60 disabled:opacity-50 lg:h-9 lg:w-9"
+                    class="grid h-11 w-11 place-items-center rounded-full border border-[var(--lm-glass-border)] bg-[var(--lm-glass)] text-[var(--lm-on-art)] backdrop-blur-md transition-colors hover:bg-black/60 disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:w-9"
                     :aria-label="t('modals.model.showcase.sendImage', {})"
-                    :title="t('modals.model.showcase.sendImage', {})"
-                    :disabled="imageSendBusy"
+                    :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : t('modals.model.showcase.sendImage', {})"
+                    :disabled="imageSendBusy || isWorkflowStandalone"
                     data-testid="detail-stage-send-image"
                     @click.stop="onLightboxSendImage(selectedKey)"
                   >
@@ -4432,8 +4474,8 @@ onBeforeUnmount(() => {
                     type="button"
                     class="grid h-7 w-7 shrink-0 place-items-center self-start rounded-md border border-line bg-surface text-subtle transition-colors hover:border-accent-border hover:bg-accent-soft hover:text-accent"
                     :aria-label="t('webui.detail.sendParamsToWorkflow', {})"
-                    :title="t('webui.detail.sendParamsToWorkflow', {})"
-                    :disabled="genParamsSendBusy"
+                    :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : t('webui.detail.sendParamsToWorkflow', {})"
+                    :disabled="genParamsSendBusy || isWorkflowStandalone"
                     data-testid="detail-send-gen-params"
                     @click="onSendGenParamsToWorkflow"
                   >
@@ -4451,8 +4493,8 @@ onBeforeUnmount(() => {
                         type="button"
                         class="grid h-8 w-8 place-items-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-ink lg:h-7 lg:w-7"
                         :aria-label="t('webui.detail.sendPromptToWorkflow', {})"
-                        :title="t('webui.detail.sendPromptToWorkflow', {})"
-                        :disabled="promptSendBusy"
+                        :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : t('webui.detail.sendPromptToWorkflow', {})"
+                        :disabled="promptSendBusy || isWorkflowStandalone"
                         data-testid="detail-send-prompt-workflow"
                         @click="onSendPromptToWorkflow(false, $event)"
                       >
@@ -4496,8 +4538,8 @@ onBeforeUnmount(() => {
                         type="button"
                         class="grid h-8 w-8 place-items-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-ink lg:h-7 lg:w-7"
                         :aria-label="t('webui.detail.sendNegativePromptToWorkflow', {})"
-                        :title="t('webui.detail.sendNegativePromptToWorkflow', {})"
-                        :disabled="promptSendBusy"
+                        :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : t('webui.detail.sendNegativePromptToWorkflow', {})"
+                        :disabled="promptSendBusy || isWorkflowStandalone"
                         data-testid="detail-send-negative-workflow"
                         @click="onSendPromptToWorkflow(true, $event)"
                       >
@@ -4547,7 +4589,6 @@ onBeforeUnmount(() => {
                     type="button"
                     class="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-2.5 text-ink-soft transition-colors hover:border-line-bright hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 lg:h-8"
                     :disabled="!canManageExamples"
-                    :aria-label="t('webui.detail.contentRating', {})"
                     :title="t('webui.detail.contentRating', {})"
                     data-testid="detail-rating"
                     @click="activeExample && openExampleActions(activeExample, $event, 'rating', 'left')"
@@ -4564,7 +4605,6 @@ onBeforeUnmount(() => {
                     v-else
                     type="button"
                     class="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-2.5 text-ink-soft transition-colors hover:border-line-bright hover:bg-hover hover:text-ink lg:h-8"
-                    :aria-label="t('webui.detail.contentRating', {})"
                     :disabled="previewRatingBusy"
                     data-testid="detail-preview-rating"
                     aria-haspopup="menu"
@@ -4735,12 +4775,10 @@ onBeforeUnmount(() => {
                   </span>
                   <div class="min-w-0 flex-1">
                     <h2 class="lm-t-h2 font-semibold tracking-[-0.01em] text-ink">
-                      {{ t('webui.detail.loadErrorTitle', {}) }}
+                      {{ loadErrorTitle }}
                     </h2>
                     <p class="lm-t-label mt-1 leading-relaxed text-muted">
-                      {{
-                        t('webui.detail.loadErrorBody', {})
-                      }}
+                      {{ loadErrorBody }}
                     </p>
                     <p
                       v-if="loadErrorDetail"
@@ -4749,8 +4787,23 @@ onBeforeUnmount(() => {
                     >{{ loadErrorDetail }}</p>
                     <div class="mt-3 flex flex-wrap items-center gap-2">
                       <button
+                        v-if="loadErrorIsMissingModel"
                         type="button"
-                        class="lm-t-label inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 font-semibold text-accent-ink transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
+                        class="lm-t-label inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 font-semibold text-accent-ink transition-colors hover:bg-accent-strong"
+                        data-testid="detail-back-to-library"
+                        @click="backToLibrary"
+                      >
+                        <ArrowLeft :size="12" :stroke-width="2" aria-hidden="true" />
+                        {{ t('webui.library.backToLibrary', {}) }}
+                      </button>
+                      <button
+                        type="button"
+                        class="lm-t-label inline-flex h-8 items-center gap-1.5 rounded-lg px-3 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                        :class="
+                          loadErrorIsMissingModel
+                            ? 'border border-line-strong bg-surface font-medium text-ink-soft hover:bg-hover hover:text-ink'
+                            : 'bg-accent font-semibold text-accent-ink hover:bg-accent-strong'
+                        "
                         :disabled="detailsRetrying"
                         data-testid="detail-retry"
                         @click="retryDetails"
@@ -5031,7 +5084,7 @@ onBeforeUnmount(() => {
                       class="inline-flex h-[36px] items-center gap-1.5 rounded-l-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
                       :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : sendToWorkflowLabel"
                       :aria-busy="modelSendBusy ? 'true' : undefined"
-                      :disabled="modelSendBusy"
+                      :disabled="modelSendBusy || isWorkflowStandalone"
                       data-testid="detail-send-workflow"
                       @click="onSendModelToWorkflow($event)"
                     >
@@ -5043,9 +5096,9 @@ onBeforeUnmount(() => {
                         <button
                           type="button"
                           class="grid h-[36px] w-8 place-items-center rounded-r-lg border-l border-accent-ink/20 bg-accent text-accent-ink transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
-                          :disabled="modelSendBusy"
+                          :disabled="modelSendBusy || isWorkflowStandalone"
                           :aria-label="sendToWorkflowLabel"
-                          :title="sendToWorkflowLabel"
+                          :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : sendToWorkflowLabel"
                           data-testid="detail-send-caret"
                         >
                           <ChevronDown :size="14" :stroke-width="1.8" aria-hidden="true" />
@@ -5077,6 +5130,7 @@ onBeforeUnmount(() => {
                     class="inline-flex h-[36px] items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
                     :title="isWorkflowStandalone ? t('webui.workflow.unavailableStandalone', {}) : sendToWorkflowLabel"
                     :aria-busy="modelSendBusy ? 'true' : undefined"
+                    :disabled="modelSendBusy || isWorkflowStandalone"
                     data-testid="detail-send-workflow"
                     @click="onSendModelToWorkflow($event)"
                   >
@@ -5599,8 +5653,12 @@ onBeforeUnmount(() => {
                   <button type="button" class="font-medium text-accent hover:underline" data-testid="detail-model-description-add" @click="startInlineEdit('modelDescription', $event.currentTarget)">{{ t('common.actions.add') }}</button>
                 </div>
 
-                <!-- Quiet pinned Overview footer: hash fingerprints on the left, CivitAI IDs on the right, group-level wrap only. -->
+                <!-- Quiet pinned Overview footer: hash fingerprints on the left, Civitai IDs on the right, group-level wrap only. -->
                 <div class="mt-auto pt-4">
+                  <div v-if="detail.legacyFormat" class="mb-3 flex items-center justify-between gap-3 rounded border border-line px-3 py-2" data-testid="detail-legacy-notice">
+                    <span class="lm-t-label text-ink-soft">{{ t('webui.detail.legacyNotice', {}) }}</span>
+                    <button type="button" class="lm-hash-calc shrink-0" :disabled="convertBusy" data-testid="detail-convert-legacy" @click="onConvertLegacy">{{ convertBusy ? t('webui.detail.legacyConverting', {}) : t('webui.detail.legacyConvert', {}) }}</button>
+                  </div>
                   <div class="lm-hash-footnote" role="group" :aria-label="t('webui.detail.hashesAndIds', {})" data-testid="detail-hash-footer">
                     <div class="lm-hash-group">
                       <span class="lm-hash-entry">
@@ -5609,11 +5667,11 @@ onBeforeUnmount(() => {
                           type="button"
                           class="lm-hash-chip"
                           :class="{ 'is-copied': copiedKey === 'sha' }"
-                          :aria-label="t('webui.detail.copyHash', {})"
                           :title="effectiveSha"
                           data-testid="detail-copy-hash"
                           @click="copyInlineValue('sha', effectiveSha, t('webui.detail.hashCopied', {}))"
                         >
+                          <span class="sr-only">{{ t('webui.detail.copyHash', {}) }}</span>
                           <span class="lm-hash-kind">SHA256</span>
                           <span class="lm-hash-value" :title="effectiveSha" data-testid="detail-meta-sha">{{ effectiveShaShort }}</span>
                           <Check v-if="copiedKey === 'sha'" :size="12" :stroke-width="2" aria-hidden="true" />
@@ -5630,11 +5688,11 @@ onBeforeUnmount(() => {
                         type="button"
                         class="lm-hash-chip"
                         :class="{ 'is-copied': copiedKey === 'auto' }"
-                        :aria-label="t('webui.detail.copyAutoV3', {})"
                         :title="detail.autov3"
                         data-testid="detail-copy-autov3"
                         @click="copyInlineValue('auto', detail.autov3)"
                       >
+                        <span class="sr-only">{{ t('webui.detail.copyAutoV3', {}) }}</span>
                         <span class="lm-hash-kind">AutoV3</span>
                         <span class="lm-hash-value" :title="detail.autov3" data-testid="detail-meta-autov3">{{ detail.autov3 }}</span>
                         <Check v-if="copiedKey === 'auto'" :size="12" :stroke-width="2" aria-hidden="true" />
@@ -5648,11 +5706,11 @@ onBeforeUnmount(() => {
                         type="button"
                         class="lm-hash-chip"
                         :class="{ 'is-copied': copiedKey === 'mid' }"
-                        :aria-label="t('webui.detail.copyModelId', {})"
                         :title="String(detail.modelId)"
                         data-testid="detail-copy-model-id"
                         @click="copyInlineValue('mid', String(detail.modelId))"
                       >
+                        <span class="sr-only">{{ t('webui.detail.copyModelId', {}) }}</span>
                         <span class="lm-hash-kind">{{ t('modals.model.metadata.civitaiModelId', {}) }}</span>
                         <span class="lm-hash-value" data-testid="detail-meta-model-id">{{ detail.modelId }}</span>
                         <Check v-if="copiedKey === 'mid'" :size="12" :stroke-width="2" aria-hidden="true" />
@@ -5663,11 +5721,11 @@ onBeforeUnmount(() => {
                         type="button"
                         class="lm-hash-chip"
                         :class="{ 'is-copied': copiedKey === 'vid' }"
-                        :aria-label="t('webui.detail.copyVersionId', {})"
                         :title="String(detail.versionId)"
                         data-testid="detail-copy-version-id"
                         @click="copyInlineValue('vid', String(detail.versionId))"
                       >
+                        <span class="sr-only">{{ t('webui.detail.copyVersionId', {}) }}</span>
                         <span class="lm-hash-kind">{{ t('modals.model.metadata.civitaiVersionId', {}) }}</span>
                         <span class="lm-hash-value" data-testid="detail-meta-version-id">{{ detail.versionId }}</span>
                         <Check v-if="copiedKey === 'vid'" :size="12" :stroke-width="2" aria-hidden="true" />
@@ -5755,7 +5813,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
 
-                <!-- Missing example_images_path hint banner (shown even when CivitAI examples exist) -->
+                <!-- Missing example_images_path hint banner (shown even when Civitai examples exist) -->
                 <div
                   v-if="!exampleImagesPath"
                   class="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber/35 bg-amber/10 px-3 py-2"
@@ -6204,7 +6262,7 @@ onBeforeUnmount(() => {
   mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
 }
 
-/* Sanitized CivitAI descriptions rendered with v-html. */
+/* Sanitized Civitai descriptions rendered with v-html. */
 .lm-detail-description {
   --lm-read-leading: var(--lm-lh-read);
   font-family: var(--font-sans);

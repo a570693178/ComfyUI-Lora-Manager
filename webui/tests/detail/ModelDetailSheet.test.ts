@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { nextTick } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
@@ -13,6 +14,7 @@ import {
 } from './sheetFixtures'
 import { resetI18n } from '../components/fixtures'
 import type { AppSettings, LoraDetailsResponse, LoraModel } from '@/api/types'
+import { ApiError } from '@/api/http'
 import { useToastStore } from '@/stores/toasts'
 
 const api = vi.hoisted(() => ({
@@ -29,6 +31,7 @@ const api = vi.hoisted(() => ({
   openModelFileLocation: vi.fn().mockResolvedValue({ success: true }),
   openModelSidecarLocation: vi.fn().mockResolvedValue({ success: true }),
   calculateModelHash: vi.fn().mockResolvedValue({ success: true, sha256: 'c660c4c5530123456789abcdef8024f9', hash_status: 'completed' }),
+  convertLegacyModel: vi.fn().mockResolvedValue({ success: true, new_file_path: '/models/up.safetensors' }),
   fetchBaseModels: vi.fn().mockResolvedValue([]),
   saveModelMetadata: vi.fn().mockResolvedValue({ success: true }),
   fetchCreators: vi.fn().mockResolvedValue({ creators: [], total: 0, libraryTotal: 0 }),
@@ -283,13 +286,13 @@ describe('ModelDetailSheet — overview with initial model and details', () => {
     expect(favorite.classList.contains('text-gold')).toBe(true)
     expect(favorite.querySelector('svg')?.getAttribute('fill')).toBe('currentColor')
 
-    // Source link targets CivitAI in a new tab.
+    // Source link targets Civitai in a new tab.
     const source = q('detail-source-link')
     expect(source.tagName).toBe('A')
     expect(source.getAttribute('href')).toBe('https://civitai.com/models/667004?modelVersionId=746484')
     expect(source.getAttribute('target')).toBe('_blank')
     expect(source.getAttribute('rel')).toBe('noopener noreferrer')
-    expect(textOf(source)).toContain('View on CivitAI')
+    expect(textOf(source)).toContain('View on Civitai')
   })
 
   it('only paints the collapse fade over Notes and About when their collapsed text overflows', async () => {
@@ -733,6 +736,22 @@ describe('ModelDetailSheet — actions and emits', () => {
     expect(q('detail-copy-hash').getAttribute('title')).toBe('c660c4c5530123456789abcdef8024f9')
     expect(qExists('detail-calc-hash')).toBe(false)
     expect(wrapper.emitted('close')).toBeUndefined()
+  })
+
+  it('converts a legacy checkpoint and follows it to the new path', async () => {
+    const { wrapper } = mountSheet({
+      filePath: DETAIL_PATH,
+      initialModel: makeListModel({ legacy_format: true }),
+    })
+    await settle()
+    await click(q('detail-convert-legacy'))
+    expect(api.convertLegacyModel).toHaveBeenCalledWith(DETAIL_PATH, 'loras')
+    expect(wrapper.emitted('path-changed')).toEqual([['/models/up.safetensors']])
+  })
+
+  it('offers no conversion for current formats', async () => {
+    await mountReady()
+    expect(qExists('detail-legacy-notice')).toBe(false)
   })
 
   it('emits close from the close button, focuses it on open and honors prev/next availability', async () => {
@@ -1198,8 +1217,8 @@ describe('ModelDetailSheet — deep links, errors and versions', () => {
     expect(qExists('detail-tab-examples')).toBe(true)
   })
 
-  it('shows an error panel with Retry and Open in classic UI for a failed deep link', async () => {
-    api.fetchLoraDetails.mockRejectedValueOnce(new Error('LoRA not found in the local library'))
+  it('shows a missing-model error with Back to library for a failed deep link', async () => {
+    api.fetchLoraDetails.mockRejectedValueOnce(new ApiError('LoRA not found in the local library', 404))
     api.fetchLoraDetails.mockResolvedValueOnce({ success: true, metadata: makeDetailMetadata() })
     const { wrapper } = mountSheet({ filePath: DETAIL_PATH, initialModel: null })
     await settle()
@@ -1207,17 +1226,36 @@ describe('ModelDetailSheet — deep links, errors and versions', () => {
     expect(qExists('detail-error')).toBe(true)
     expect(qExists('detail-loading')).toBe(false)
     expect(qExists('detail-title')).toBe(false)
-    expect(textOf(q('detail-error'))).toContain('Could not load model details')
+    expect(textOf(q('detail-error'))).toContain('Model not found')
+    expect(textOf(q('detail-error'))).toContain('moved, renamed, or deleted')
+    expect(textOf(q('detail-error'))).not.toContain('classic UI')
     expect(textOf(q('detail-error-message'))).toContain('LoRA not found in the local library')
     expect(qExists('detail-retry')).toBe(true)
 
     expect(qExists('detail-open-classic')).toBe(false)
+    const backButton = q('detail-back-to-library')
+    expect(textOf(backButton)).toContain('Back to library')
+    await click(backButton)
+    expect(wrapper.emitted('close')).toEqual([[]])
 
     await click(q('detail-retry'))
     await settle()
     expect(api.fetchLoraDetails).toHaveBeenCalledTimes(2)
     expect(qExists('detail-error')).toBe(false)
     expect(textOf(q('detail-title'))).toBe('Elden Ring - Yoshitaka Amano')
+  })
+
+  it('shows the generic retry error for a transient detail failure', async () => {
+    api.fetchLoraDetails.mockRejectedValueOnce(new Error('Network offline'))
+    mountSheet({ filePath: DETAIL_PATH, initialModel: null })
+    await settle()
+
+    expect(qExists('detail-error')).toBe(true)
+    expect(textOf(q('detail-error'))).toContain('Could not load model details')
+    expect(textOf(q('detail-error'))).toContain('Check your connection and try again.')
+    expect(textOf(q('detail-error'))).not.toContain('classic UI')
+    expect(qExists('detail-retry')).toBe(true)
+    expect(qExists('detail-back-to-library')).toBe(false)
   })
 
   it('uses the raw favorite state for deep links and emits the next state', async () => {
@@ -1927,7 +1965,7 @@ describe('ModelDetailSheet — Batch 1 Trigger UX, usage chips and shortcuts', (
     }
   })
 
-  it('labels external source examples with their ecosystem instead of CivitAI', async () => {
+  it('labels external source examples with their ecosystem instead of Civitai', async () => {
     await mountReady({
       source_platform: 'huggingface',
       source_url: 'https://huggingface.co/org/lora',
@@ -1935,7 +1973,7 @@ describe('ModelDetailSheet — Batch 1 Trigger UX, usage chips and shortcuts', (
     const thumb = qa('detail-showcase-thumb').find((el) => el.getAttribute('data-example-key') === 'civitai:1')!
     await click(thumb)
     expect(textOf(q('detail-example-meta'))).toContain('Hugging Face')
-    expect(textOf(q('detail-example-meta'))).not.toContain('CivitAI')
+    expect(textOf(q('detail-example-meta'))).not.toContain('Civitai')
     expect(q<HTMLAnchorElement>('detail-example-source').getAttribute('href')).toBe('https://huggingface.co/org/lora')
     expect(textOf(q('detail-example-source'))).toContain('Hugging Face')
     await click(q('detail-tab-examples'))
@@ -1981,5 +2019,35 @@ describe('ModelDetailSheet — back to top', () => {
     await click(q('detail-back-to-top'))
     expect(sheet.scrollTop).toBe(0)
     expect(q('detail-back-to-top').classList.contains('invisible')).toBe(true)
+  })
+})
+
+describe('ModelDetailSheet — hero image click target', () => {
+  it('keeps the loaded hero image clickable so a click opens the lightbox', async () => {
+    await mountReady()
+    const heroImage = q('detail-hero-image')
+    expect(heroImage.classList.contains('is-interactive')).toBe(true)
+    await click(heroImage)
+    expect(qExists('detail-lightbox')).toBe(true)
+
+    // jsdom does not apply stylesheet hit-testing; guard the rule that keeps the
+    // image from inheriting pointer-events: none from .lm-detail-media.
+    const css = readFileSync('src/styles/detail-sheet.css', 'utf8')
+    expect(css).toMatch(/\.lm-detail-hero \.lm-detail-media\.is-interactive \{[^}]*pointer-events: auto;/)
+  })
+
+  it('does not make the inert placeholder or fallback image interactive', async () => {
+    api.fetchLoraDetails.mockResolvedValue({
+      success: true,
+      metadata: makeDetailMetadata({ preview_url: null, civitai: null }),
+    })
+    mountSheet({
+      filePath: DETAIL_PATH,
+      initialModel: makeListModel({ preview_url: null, civitai: null }),
+    })
+    await settle()
+    const fallback = q('detail-hero-image')
+    expect(fallback.getAttribute('data-fallback')).toBe('true')
+    expect(fallback.classList.contains('is-interactive')).toBe(false)
   })
 })

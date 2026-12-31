@@ -53,8 +53,8 @@ import ModelCard from './components/ModelCard.vue'
 import ModelCardSkeleton from './components/ModelCardSkeleton.vue'
 import ModelContextMenu from './components/ModelContextMenu.vue'
 import { normalizeFetchSummary } from './metadataFetchReport'
+import { settleFetchFeedback } from './fetchFeedback'
 import { useFetchReportStore } from '@/stores/fetchReport'
-import { bindFetchReportTaskAction } from './fetchReportTasks'
 import AppContextMenu from '@/components/AppContextMenu.vue'
 import BackToTopButton from '@/components/BackToTopButton.vue'
 import BulkBaseModelDialog from './components/BulkBaseModelDialog.vue'
@@ -162,7 +162,7 @@ import {
 } from '@/api/resourcePages'
 import { buildLoraSyntax } from '@/lib/syntax'
 import { getSubtypeBadge } from '@/lib/model'
-import { getModelLibraryProfile, profileForRoutePath, rootLabelText } from './modelLibraryProfile'
+import { getModelLibraryProfile, libraryDisplayTitle, profileForRoutePath, rootLabelText } from './modelLibraryProfile'
 import { buildModelCopyPayload, executePreparedModelSend, prepareModelSend, stripModelWeightExtension, type PreparedModelSend } from './modelCopySend'
 import { fetchRootList } from '@/api/settingsExtras'
 import type { DetailResourceKind } from '@/features/detail/overviewCapabilities'
@@ -336,17 +336,14 @@ async function onRematchAllRecipes(): Promise<void> {
 
     if (outcome === 'completed') {
       taskStore.patch(REMATCH_ALL_TASK_ID, { status: 'completed', progress: 100, canCancel: false, detail: t('webui.recipes.rematchDone', {}) })
-      toast.success(t('webui.recipes.rematchDone', {}))
       await queryClient.invalidateQueries({ queryKey: modelListPrefixKey(apiPrefix) })
     } else if (outcome === 'cancelled') {
       taskStore.patch(REMATCH_ALL_TASK_ID, { status: 'cancelled', canCancel: false, detail: t('webui.tasks.statusCancelled', {}) })
-      toast.info(t('webui.tasks.statusCancelled', {}))
     } else if (outcome === 'error') {
       taskStore.patch(REMATCH_ALL_TASK_ID, { status: 'error', canCancel: false, errorText: errorDetail || t('webui.recipes.rematchFailed', {}) })
       toast.error(errorDetail || t('webui.recipes.rematchFailed', {}))
     } else {
       taskStore.patch(REMATCH_ALL_TASK_ID, { status: 'cancelled', canCancel: false, detail: t('webui.tasks.statusCancelled', {}) })
-      toast.info(t('globalContextMenu.rematchRecipes.loading', {}))
     }
   } catch (error) {
     taskStore.patch(REMATCH_ALL_TASK_ID, { status: 'error', canCancel: false, errorText: (error as Error)?.message || t('webui.recipes.rematchFailed', {}) })
@@ -391,9 +388,7 @@ function onRecipeDetailDeleted(): void {
   void queryClient.invalidateQueries({ queryKey: folderTreeKey })
 }
 const detailResourceKind = apiPrefix as DetailResourceKind
-const pageTitle = computed(() =>
-  apiPrefix === 'loras' ? t('webui.library.title', {}) : (profile.pluralNounKey ? t(profile.pluralNounKey, {}) : profile.pluralNounFallback),
-)
+const pageTitle = computed(() => libraryDisplayTitle(apiPrefix))
 
 const { filters, update, setFolder, setSort, setFavoritesOnly, setUpdatesOnly, setRecursive, setBaseModels } =
   useLibraryRouteState(profile.pageType)
@@ -1722,7 +1717,6 @@ async function onCardDownloadExamples(model: LoraModel, force: boolean): Promise
   }
   try {
     await modelApi.startExampleImagesDownload([model.sha256], force)
-    toast.success(t('webui.bulk.exampleDownloadStarted', {}))
   } catch (error) {
     toast.error((error as Error)?.message || t('webui.bulk.exampleDownloadStartFailed', {}))
   }
@@ -1743,7 +1737,6 @@ async function onFooterDownloadExamples(): Promise<void> {
   try {
     await modelApi.startExampleImagesDownload(model.sha256 ? [model.sha256] : [], false)
     footerChoice.open = false
-    toast.success(t('webui.bulk.exampleDownloadStarted', {}))
   } catch (error) {
     toast.error((error as Error)?.message || t('webui.bulk.exampleDownloadStartFailed', {}))
   } finally {
@@ -1980,27 +1973,17 @@ async function runCheckUpdatesAll(skipConfirm = false): Promise<void> {
     const cancelled =
       taskStore.items.find((t) => t.id === taskId)?.status === 'cancelled' ||
       res.status === 'cancelled'
+    const showUpdates = !cancelled && (gateSummary.total > 0 || recordsCount > 0)
+    if (showUpdates) {
+      taskStore.registerActionHandler(taskId, () => { void update({ updatesOnly: true }, { push: true }) })
+    }
     taskStore.patch(taskId, {
       status: cancelled ? 'cancelled' : 'completed',
       progress: 100,
       canCancel: false,
       detail: gateSummary.total > 0 ? gateText : t('webui.updates.countShort', { count: recordsCount }),
+      ...(showUpdates ? { actionLabel: t('webui.updates.showUpdates', {}) } : {}),
     })
-    if (gateSummary.total > 0) {
-      toast.info(gateText, {
-        duration: 15000,
-        actionLabel: t('webui.updates.showUpdates', {}),
-        onAction: () => { void update({ updatesOnly: true }, { push: true }) },
-      })
-    } else {
-      toast[recordsCount ? 'success' : 'info'](
-        t('webui.updates.checkDone', { count: recordsCount }),
-        {
-          actionLabel: recordsCount ? t('webui.updates.showUpdates', {}) : undefined,
-          onAction: recordsCount ? () => { void update({ updatesOnly: true }, { push: true }) } : undefined,
-        },
-      )
-    }
   } catch (error) {
     taskStore.patch(taskId, { status: 'error', canCancel: false, errorText: (error as Error)?.message || t('webui.updates.checkFailed', {}) })
     toast.error((error as Error)?.message || t('webui.updates.checkFailed', {}))
@@ -2101,19 +2084,11 @@ const cleanupFoldersBusy = ref(false)
 async function onFetchAllMetadata(): Promise<void> {
   if (fetchAllBusy.value) return
   fetchAllBusy.value = true
-  toast.info(t('webui.fetchAll.started', {}))
   try {
     const res = await modelApi.fetchAllCivitaiMetadata()
     await queryClient.invalidateQueries({ queryKey: modelListPrefixKey(apiPrefix) })
     const summary = normalizeFetchSummary(res as unknown as Record<string, unknown>)
-    const reportKey = fetchReportStore.saveReport(summary)
-    bindFetchReportTaskAction(taskStore, fetchReportStore, reportKey)
-    if (summary.failedCount > 0 || summary.cancelled || summary.rateLimited) {
-      // Surface partial failures via the auto-opened report modal + Dock action, without a competing toast.
-      fetchReportStore.openReport(reportKey)
-    } else {
-      toast.success(t('webui.fetchAll.allUpdatedShort', {}))
-    }
+    settleFetchFeedback({ tasks: taskStore, reportStore: fetchReportStore, toast }, summary)
   } catch (error) {
     const msg = (error as Error)?.message || ''
     if (/already running/i.test(msg)) {
@@ -2161,11 +2136,6 @@ async function onGlobalExampleSync(force: boolean): Promise<void> {
   }
   try {
     await modelApi.startExampleImagesDownload([], force)
-    toast.success(
-      force
-        ? t('webui.examples.forceStarted', {})
-        : t('webui.examples.missingStarted', {}),
-    )
   } catch (error) {
     toast.error((error as Error)?.message || t('webui.examples.syncStartFailed', {}))
   }
@@ -2239,7 +2209,7 @@ function clearFacetChip(patch: Partial<LibraryFilters>): void {
 }
 
 // List view forces non-recursive route queries by design; only treat non-recursive
-// browsing as a narrowing filter (chip, active dot, Clear all) outside List view.
+// browsing as a narrowing filter (chip, active dot, Clear filters) outside List view.
 const nonRecursiveScopeActive = computed(() => filters.value.recursive === false && sidebar.viewMode !== 'list')
 
 const filterChips = computed<FilterChipItem[]>(() => {
@@ -2374,6 +2344,7 @@ const emptyStateCopy = computed(() =>
     narrowed: hasNarrowingFilter.value,
     inFolder: Boolean(filters.value.folder),
     rootLabel,
+    listViewScope: listViewScopedEmpty.value,
   }),
 )
 
@@ -2402,6 +2373,29 @@ const crumbRootNodes = computed<FolderNode[]>(() =>
 function crumbSiblings(path: string): FolderNode[] {
   return siblingLevelFolders(crumbRootNodes.value, path)
 }
+
+/** Count of items in the selected folder and all its subfolders (unfiltered). */
+function folderIndexCountAt(path: string): number {
+  type FolderIndexNode = { count?: number; folders?: Record<string, FolderIndexNode> }
+  let node = crumbFolderIndexQuery.data.value?.root as FolderIndexNode | undefined
+  for (const part of path.split('/').filter(Boolean)) {
+    node = node?.folders?.[part]
+    if (!node) return 0
+  }
+  return Number(node?.count) || 0
+}
+
+// List view forces direct-files-only browsing. If the current folder holds no
+// direct items but subfolders do, the empty state explains the scope instead
+// of presenting an empty-library onboarding message.
+const listViewScopedEmpty = computed(
+  () =>
+    sidebar.viewMode === 'list' &&
+    filters.value.recursive === false &&
+    total.value === 0 &&
+    !hasNarrowingFilter.value &&
+    folderIndexCountAt(filters.value.folder) > 0,
+)
 
 function formatCountLocalized(value: number): string {
   return formatCount(value, i18nState.locale === 'en' ? 'en-US' : i18nState.locale)
@@ -3561,7 +3555,6 @@ async function onBulkCheckUpdates(): Promise<void> {
   }
   const taskId = `updates-check-selected-${Date.now()}`
   let cancelled = false
-  taskStore.setCollapsed(false)
   taskStore.upsert({
     id: taskId,
     kind: 'updates',
@@ -3587,7 +3580,6 @@ async function onBulkCheckUpdates(): Promise<void> {
       detail: t('webui.updates.countShort', { count }),
     })
     if (wasCancelled) return
-    toast.success(t('webui.bulk.updatesChecked', { count }))
     selection.exitBulk()
     await queryClient.invalidateQueries({ queryKey: modelListPrefixKey(apiPrefix) })
     void queryClient.invalidateQueries({ queryKey: [apiPrefix, 'updates-count'] })
@@ -3641,7 +3633,6 @@ async function onBulkDownloadExamples(force = false): Promise<void> {
   }
   try {
     await modelApi.startExampleImagesDownload(hashes, force)
-    toast.success(t('webui.bulk.exampleDownloadStarted', {}))
   } catch (error) {
     toast.error((error as Error)?.message || t('webui.bulk.exampleDownloadStartFailed', {}))
   }
@@ -4259,6 +4250,12 @@ function clearFilters(): void {
     { push: false },
   )
 }
+
+/** Leave the direct-files-only List scope so models in subfolders become visible. */
+function includeSubfoldersFromListView(): void {
+  sidebar.setViewMode('tree')
+  if (filters.value.recursive === false) void setRecursive(true)
+}
 </script>
 
 <template>
@@ -4315,7 +4312,7 @@ function clearFilters(): void {
                   <DropdownMenuTrigger as-child>
                     <button
                       type="button"
-                      class="grid size-5 place-items-center rounded text-subtle hover:bg-hover hover:text-ink"
+                      class="grid size-6 place-items-center rounded text-subtle hover:bg-hover hover:text-ink"
                       :aria-label="t('webui.folder.switchFolderAria', {})"
                       data-testid="crumb-menu-root"
                     >
@@ -4356,7 +4353,7 @@ function clearFilters(): void {
                     <DropdownMenuTrigger as-child>
                       <button
                         type="button"
-                        class="grid size-5 flex-none place-items-center rounded text-subtle hover:bg-hover hover:text-ink"
+                        class="grid size-6 flex-none place-items-center rounded text-subtle hover:bg-hover hover:text-ink"
                         :aria-label="t('webui.folder.switchFolderAria', {})"
                         :data-testid="`crumb-menu-${crumb.path}`"
                       >
@@ -4444,7 +4441,7 @@ function clearFilters(): void {
                     @keydown="onSortMenuTriggerKeydown"
                     @pointerdown="onSortMenuTriggerPointerdown"
                     class="flex h-8 items-center gap-1.5 rounded-lg px-2.5 lm-t-label text-ink-soft transition-colors outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-hover"
-                    :aria-label="t('loras.controls.sort.title', {})"
+                    :aria-label="`${t('loras.controls.sort.title', {})}: ${currentSortLabel}`"
                     :title="filters.vlmModelId ? t('webui.sort.vlmDisabledHint', {}) : undefined"
                     :disabled="Boolean(filters.vlmModelId)"
                   >
@@ -4533,7 +4530,7 @@ function clearFilters(): void {
                   <DropdownMenuTrigger as-child>
                     <button
                       type="button"
-                      class="grid h-8 w-5 place-items-center rounded-r-lg transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      class="grid h-8 w-6 place-items-center rounded-r-lg transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       :class="
                         filters.updatesOnly
                           ? 'bg-accent-soft text-ink-strong hover:bg-accent-soft'
@@ -4789,7 +4786,7 @@ function clearFilters(): void {
         <!-- One-shot post-initial-scan metadata handoff (not an ops alert banner) -->
         <StartupMetadataPrompt v-if="!excludedMode && !duplicatesMode" :page-type="profile.pageType" />
 
-        <!-- Active filter chips: single scrollable row with Clear all pinned outside -->
+        <!-- Active filter chips: single scrollable row with Clear filters pinned outside -->
         <div v-if="filterChips.length" v-show="!excludedMode && !duplicatesMode" class="mt-2 flex items-center gap-2">
           <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto">
             <span
@@ -5008,6 +5005,16 @@ function clearFilters(): void {
             {{ emptyStateCopy.body }}
           </p>
           <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              v-if="listViewScopedEmpty"
+              type="button"
+              class="flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 lm-t-label font-semibold text-accent-ink transition-colors hover:bg-accent-strong"
+              data-testid="library-empty-include-subfolders"
+              @click="includeSubfoldersFromListView"
+            >
+              <FolderOpen :size="12" :stroke-width="2" aria-hidden="true" />
+              {{ t('sidebar.recursiveOn', {}) }}
+            </button>
             <button
               v-if="hasNarrowingFilter"
               type="button"

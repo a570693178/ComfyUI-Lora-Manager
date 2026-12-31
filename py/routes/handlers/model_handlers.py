@@ -62,6 +62,7 @@ from ...utils.civitai_utils import (
     resolve_license_payload,
 )
 from ...utils.file_utils import calculate_sha256
+from ...utils.legacy_checkpoint import get_source_sha256
 from ...utils.metadata_manager import MetadataManager
 from ...utils.paid_access import is_early_access_deadline_active
 from ...utils.preview_selection import normalize_preview_source, preview_source_for_url
@@ -1397,6 +1398,23 @@ class ModelManagementHandler:
                 "Error verifying duplicate models: %s", exc, exc_info=True
             )
             return web.json_response({"success": False, "error": str(exc)}, status=500)
+
+    async def convert_legacy_model(self, request: web.Request) -> web.Response:
+        """Convert a pre-1.6 torch checkpoint to safetensors, keeping a backup."""
+        try:
+            data = await request.json()
+        except Exception:
+            data = {}
+        file_path = data.get("file_path") if isinstance(data, dict) else None
+        try:
+            result = await self._lifecycle_service.convert_legacy_model(file_path)
+        except ValueError as exc:
+            return web.json_response({"success": False, "error": str(exc)}, status=400)
+        except Exception as exc:
+            self._logger.error("Error converting model: %s", exc, exc_info=True)
+            return web.json_response({"success": False, "error": str(exc)}, status=500)
+        _broadcast_models_changed()
+        return web.json_response(result)
 
     async def calculate_model_hash(self, request: web.Request) -> web.Response:
         """Calculate the SHA256 hash of a single model on demand.
@@ -3155,8 +3173,9 @@ class ModelCivitaiHandler:
         """Map local library entries back to individual files of a version.
 
         Matching follows rule D2 (#1058): SHA256 is authoritative when the
-        local entry carries one; otherwise fall back to extension-less file
-        name equality. Returns ``[{fileId, fileName, filePath}]``.
+        local entry carries one (for a converted legacy checkpoint also the
+        hash of the file it was downloaded as); otherwise fall back to
+        extension-less file name equality. Returns ``[{fileId, fileName, filePath}]``.
         """
         files = version.get("files")
         if not isinstance(files, list) or not local_entries:
@@ -3184,7 +3203,9 @@ class ModelCivitaiHandler:
             matched: Optional[Mapping[str, Any]] = None
             local_hash = str(entry.get("sha256") or "").strip().lower()
             if local_hash:
-                matched = by_hash.get(local_hash)
+                matched = by_hash.get(local_hash) or by_hash.get(
+                    get_source_sha256(entry)
+                )
             if matched is None:
                 local_name = str(entry.get("file_name") or "").strip()
                 if local_name:
@@ -4464,6 +4485,7 @@ class ModelHandlerSet:
             "bulk_delete_models": self.management.bulk_delete_models,
             "verify_duplicates": self.management.verify_duplicates,
             "calculate_model_hash": self.management.calculate_model_hash,
+            "convert_legacy_model": self.management.convert_legacy_model,
             "get_top_tags": self.query.get_top_tags,
             "get_creators": self.query.get_creators,
             "get_undownloaded_versions": self.query.get_undownloaded_versions,
