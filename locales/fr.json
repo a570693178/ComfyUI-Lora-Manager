@@ -199,8 +199,8 @@
         "footer": {
             "versionCount": "{count} versions",
             "viewAllVersions": "Voir toutes les versions locales",
-            "legacyFormat": "[TODO: Translate] Legacy format",
-            "legacyFormatHint": "[TODO: Translate] Legacy format: old non-zip PyTorch checkpoint. PyTorch 2.16 and newer refuse to load it with weights_only=True, which ComfyUI uses. Right-click to convert.",
+            "legacyFormat": "Format hérité",
+            "legacyFormatHint": "Format hérité : ancien Checkpoint PyTorch non-ZIP. PyTorch 2.16 et versions ultérieures refusent de le charger avec weights_only=True, que ComfyUI utilise. Clic droit pour convertir.",
             "quantManual": "Défini manuellement — relier à nouveau ou analyser à nouveau ne le modifiera pas",
             "quantResetAuto": "Réinitialiser sur Auto"
         }
@@ -377,7 +377,9 @@
     },
     "settings": {
         "webuiUiMode": {
-            "help": "Choisissez entre la nouvelle interface (Beta) et l’interface classique. Le changement recharge la page LoRA."
+            "help": "La page est rechargée. S’applique uniquement à ce navigateur.",
+            "switchDiscardTitle": "Passer à l’interface classique ?",
+            "switchDiscardAccept": "Abandonner et changer"
         },
         "civitaiApiKey": "Clé API Civitai",
         "civitaiApiKeyPlaceholder": "Entrez votre clé API Civitai",
@@ -1055,7 +1057,6 @@
                 "deepseek": "DeepSeek",
                 "groq": "Groq",
                 "openrouter": "OpenRouter",
-                "trustedrouter": "TrustedRouter",
                 "google": "Gemini",
                 "opencode-go": "OpenCode Go",
                 "custom": "Personnalisé (compatible OpenAI)"
@@ -1071,7 +1072,25 @@
             "apiKeySet": "Configurer",
             "model": "Modèle",
             "modelHelp": "Le nom du modèle à utiliser (ex. deepseek-v4-flash, gemini-2.5-flash, gemma4:12b). Consultez votre fournisseur pour les modèles disponibles.",
-            "modelPlaceholder": "Sélectionner un modèle..."
+            "modelPlaceholder": "Sélectionner un modèle...",
+            "profiles": {
+                "title": "Préréglages de fournisseur personnalisés",
+                "help": "Enregistrez n’importe quel endpoint compatible avec OpenAI comme préréglage de fournisseur nommé. Les préréglages enregistrés apparaissent dans la liste des fournisseurs et conservent leur propre URL de base et leur liste de modèles facultative.",
+                "empty": "Aucun préréglage de fournisseur personnalisé pour le moment.",
+                "add": "Ajouter un préréglage",
+                "edit": "Modifier",
+                "save": "Enregistrer le préréglage",
+                "name": "Nom",
+                "namePlaceholder": "Ma passerelle",
+                "apiBase": "URL de base",
+                "apiBasePlaceholder": "https://api.example.com/v1",
+                "modelListUrl": "URL de la liste des modèles (optionnel)",
+                "modelListUrlPlaceholder": "https://api.example.com/v1/models",
+                "modelListUrlHelp": "Endpoint /models de style OpenAI utilisé pour suggérer des noms de modèles. Laissez vide pour saisir les noms des modèles vous-même.",
+                "modelListAuth": "Envoyer la clé API lors du chargement de la liste des modèles",
+                "invalid": "Saisissez un nom et une URL de base http(s) valide.",
+                "invalidModelListUrl": "L’URL de la liste des modèles doit commencer par http:// ou https://."
+            }
         }
     },
     "loras": {
@@ -1208,7 +1227,7 @@
             "reprocessExamples": "Tout retraiter",
             "replacePreview": "Remplacer l'aperçu",
             "setContentRating": "Définir la classification du contenu",
-            "convertLegacy": "[TODO: Translate] Convert to safetensors",
+            "convertLegacy": "Convertir en safetensors",
             "moveToFolder": "Déplacer vers un dossier",
             "rematchMetadata": "Réassocier aux modèles locaux",
             "reimportMetadata": "Ré-importer depuis la source",
@@ -3036,6 +3055,10 @@
         "showNotifications": "Afficher les notifications de mise à jour",
         "latestBadge": "Dernière",
         "latestMain": "Branche main",
+        "recentChangesOnMain": "Modifications récentes sur main",
+        "recapTitle": "Nouveautés",
+        "recapNowOn": "Vous êtes maintenant sur la version",
+        "recapDismiss": "Compris",
         "channel": "Canal de mise a jour",
         "channels": {
             "release": "Release",
@@ -3276,9 +3299,9 @@
             "workflowNoWorkflow": "Aucun workflow intégré trouvé dans cette Recipe"
         },
         "models": {
-            "legacyConverting": "[TODO: Translate] Converting to safetensors...",
-            "legacyConverted": "[TODO: Translate] Converted. Original kept as .legacy. Select the new file in your workflows.",
-            "legacyConvertFailed": "[TODO: Translate] Conversion failed: {message}",
+            "legacyConverting": "Conversion en safetensors...",
+            "legacyConverted": "Converti. L’original est conservé sous .legacy. Sélectionnez le nouveau fichier dans vos Workflows.",
+            "legacyConvertFailed": "Échec de la conversion : {message}",
             "noModelsSelected": "Aucun modèle sélectionné",
             "deletedSuccessfully": "{count} {type}(s) supprimé(s) avec succès",
             "deleteFailed": "Erreur : {error}",
@@ -4035,7 +4058,6 @@
             "docWiki": "Wiki et guide utilisateur",
             "docReleases": "Notes de version",
             "docIssues": "Signaler un problème",
-            "updatesTitle": "Mises à jour de l’application",
             "channelLabel": "Canal de mise à jour",
             "channelRelease": "Release (stable)",
             "channelNightly": "Nightly",
@@ -4298,8 +4320,8 @@
             "deselect": "Désélectionner {name}",
             "openDetails": "{name} — ouvrir les détails",
             "dropPreview": "Déposer pour remplacer l’aperçu",
-            "legacyFormat": "[TODO: Translate] Legacy format",
-            "legacyFormatHint": "[TODO: Translate] Legacy format: old non-zip PyTorch checkpoint. PyTorch 2.16 and newer refuse to load it with weights_only=True, which ComfyUI uses. Open details to convert.",
+            "legacyFormat": "Format hérité",
+            "legacyFormatHint": "Format hérité : ancien Checkpoint PyTorch non-ZIP. PyTorch 2.16 et versions ultérieures refusent de le charger avec weights_only=True, que ComfyUI utilise. Ouvrir les détails pour convertir.",
             "editQuantization": "Modifier la précision / quantification",
             "quantSaved": "Précision mise à jour",
             "reblur": "Masquer à nouveau le contenu sensible"
@@ -4466,11 +4488,11 @@
             "versionNameInvalid": "Le nom de la version doit comporter entre 1 et 100 caractères.",
             "locationOpened": "Dossier du modèle ouvert",
             "locationOpenFailed": "Impossible d’ouvrir l’emplacement du dossier",
-            "legacyNotice": "[TODO: Translate] Legacy format: PyTorch 2.16+ refuses to load it.",
-            "legacyConvert": "[TODO: Translate] Convert to safetensors",
-            "legacyConverting": "[TODO: Translate] Converting…",
-            "legacyConverted": "[TODO: Translate] Converted. Original kept as .legacy. Select the new file in your workflows.",
-            "legacyConvertFailed": "[TODO: Translate] Could not convert this model",
+            "legacyNotice": "Format hérité : PyTorch 2.16+ refuse de le charger.",
+            "legacyConvert": "Convertir en safetensors",
+            "legacyConverting": "Conversion...",
+            "legacyConverted": "Converti. L’original est conservé sous .legacy. Sélectionnez le nouveau fichier dans vos Workflows.",
+            "legacyConvertFailed": "Impossible de convertir ce modèle",
             "hashCalculated": "Hash SHA256 calculé",
             "renameFile": "Renommer le fichier",
             "changeBaseModel": "Changer le modèle de base",
